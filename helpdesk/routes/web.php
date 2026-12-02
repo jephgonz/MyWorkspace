@@ -24,6 +24,7 @@ Route::middleware('admin')->prefix('admin')->name('admin.')->group(function (): 
     Route::get('/notifications/settings', [BrowserNotificationController::class, 'settings'])->name('notifications.settings');
     Route::post('/notifications/settings', [BrowserNotificationController::class, 'updateSettings'])->name('notifications.settings.update');
     Route::get('/task-tracker', [TaskTrackerController::class, 'index'])->name('task-tracker');
+    Route::post('/task-tracker/note', [TaskTrackerController::class, 'saveNote'])->name('task-tracker.note');
     Route::post('/task-tracker', [TaskTrackerController::class, 'store'])->name('task-tracker.store');
     Route::post('/task-tracker/{task}/complete', [TaskTrackerController::class, 'complete'])->name('task-tracker.complete');
     Route::post('/task-tracker/{task}', [TaskTrackerController::class, 'update'])->name('task-tracker.update');

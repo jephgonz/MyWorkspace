@@ -15,8 +15,9 @@ class TaskTrackerController extends Controller
     public function index(Request $request): Response
     {
         try {
+            $userId = $request->session()->get('user.id');
             $tasks = DB::table('helpdesk_task_tracker')
-                ->where('created_by', $request->session()->get('user.id'))
+                ->where('created_by', $userId)
                 ->orderByRaw("CASE status WHEN 'todo' THEN 0 ELSE 1 END")
                 ->orderByRaw("CASE WHEN status = 'todo' AND due_date IS NULL THEN 1 ELSE 0 END")
                 ->orderByRaw("CASE WHEN status = 'todo' THEN due_date END ASC")
@@ -32,16 +33,48 @@ class TaskTrackerController extends Controller
                     'created_at',
                     'updated_at',
                 ]);
+            $note = DB::table('helpdesk_task_tracker_notes')
+                ->where('created_by', $userId)
+                ->value('note');
         } catch (\Throwable $exception) {
             Log::error('Task tracker board could not load.', ['exception' => $exception]);
             $tasks = collect();
+            $note = '';
             session()->flash('error', 'The task tracker board is unavailable. Check that the application database is up to date.');
         }
 
         return Inertia::render('Admin/TaskTracker', [
             'tasks' => $tasks,
+            'note' => $note ?? '',
             'activePage' => 'task-tracker',
         ]);
+    }
+
+    public function saveNote(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'note' => ['present', 'string', 'max:10000'],
+        ]);
+
+        try {
+            $now = now();
+            DB::table('helpdesk_task_tracker_notes')->upsert(
+                [[
+                    'created_by' => $request->session()->get('user.id'),
+                    'note' => $validated['note'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]],
+                ['created_by'],
+                ['note', 'updated_at'],
+            );
+        } catch (\Throwable $exception) {
+            Log::error('Task tracker note could not be saved.', ['exception' => $exception]);
+
+            return back()->withErrors(['note' => 'The note could not be saved.']);
+        }
+
+        return back()->with('success', 'Note saved.');
     }
 
     public function store(Request $request): RedirectResponse

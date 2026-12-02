@@ -756,11 +756,41 @@ class ExampleTest extends TestCase
                 ->where('tasks.1.title', 'Todo without due date')
                 ->where('tasks.2.title', 'Recently completed')
                 ->where('tasks.3.title', 'Quarterly service update')
-                ->where('tasks.4.title', '=SUM(1,1)'));
+                ->where('tasks.4.title', '=SUM(1,1)')
+                ->where('note', ''));
 
         $this->withSession($session)->get('/admin/task-tracker/report?year=2026&quarter=4')
             ->assertMethodNotAllowed();
 
+        Schema::drop('helpdesk_task_tracker_notes');
+        Schema::drop('helpdesk_task_tracker');
+    }
+
+    public function test_task_tracker_notes_are_persistent_and_private_to_each_admin(): void
+    {
+        $this->createTaskTrackerTables();
+        $adminOne = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
+        $adminTwo = ['user' => ['id' => 2, 'name' => 'Other Admin', 'role' => 'admin']];
+
+        $this->withSession($adminOne)->post('/admin/task-tracker/note', [
+            'note' => 'Use warm colors for this month.',
+        ])->assertRedirect()->assertSessionHas('success', 'Note saved.');
+
+        $this->withSession($adminOne)->get('/admin/task-tracker')
+            ->assertInertia(fn (Assert $page) => $page->where('note', 'Use warm colors for this month.'));
+        $this->withSession($adminTwo)->get('/admin/task-tracker')
+            ->assertInertia(fn (Assert $page) => $page->where('note', ''));
+
+        $this->withSession($adminOne)->post('/admin/task-tracker/note', [
+            'note' => 'Keep the layout minimal.',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('helpdesk_task_tracker_notes', [
+            'created_by' => 1,
+            'note' => 'Keep the layout minimal.',
+        ]);
+        $this->assertDatabaseCount('helpdesk_task_tracker_notes', 1);
+
+        Schema::drop('helpdesk_task_tracker_notes');
         Schema::drop('helpdesk_task_tracker');
     }
 
@@ -815,6 +845,7 @@ class ExampleTest extends TestCase
             ->assertRedirect();
         $this->assertDatabaseMissing('helpdesk_task_tracker', ['id' => $taskId]);
 
+        Schema::drop('helpdesk_task_tracker_notes');
         Schema::drop('helpdesk_task_tracker');
     }
 
@@ -837,6 +868,12 @@ class ExampleTest extends TestCase
             $table->date('due_date')->nullable();
             $table->string('status', 20)->default('todo');
             $table->timestamp('completed_at')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('helpdesk_task_tracker_notes', function ($table): void {
+            $table->id();
+            $table->unsignedBigInteger('created_by')->unique();
+            $table->text('note');
             $table->timestamps();
         });
     }

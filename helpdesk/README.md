@@ -15,7 +15,8 @@ After all migrations, these tables remain active:
 | Table | Purpose |
 |-------|---------|
 | `helpdesk_users` | Administrator accounts (username, email, password_hash, role: admin/staff, is_active) |
-| `helpdesk_task_tracker` | Tasks with title, description, due_date, status (todo/done), completed_at, created_by |
+| `helpdesk_task_tracker` | Tasks with title, description, due_date, status (todo/completed/cancelled), completed_at, created_by |
+| `helpdesk_task_tracker_notes` | Per-admin persistent notice shown on the task tracker |
 | `helpdesk_notification_settings` | Per-admin browser notification preferences (task_due, etc.) |
 | `helpdesk_settings` | Key-value settings (monthly CSV targets, base amounts, SP ID generator config) |
 | `migrations` | Laravel migration history |
@@ -113,25 +114,34 @@ Overview of tasks, quick actions, and notification status.
 ### New Installation
 
 ```powershell
-# 1. Create SQLite file
+# 1. Copy the tracked environment template
+if (!(Test-Path .env)) {
+    Copy-Item .env.example .env
+}
+
+# 2. Create SQLite file
 if (!(Test-Path database\database.sqlite)) {
     New-Item -ItemType File -Path database\database.sqlite | Out-Null
 }
 
-# 2. Install & build
+# 3. Install & build
 composer install
 npm install
 npm run build
 
-# 3. Generate key & migrate
+# 4. Generate key & migrate
 php artisan key:generate
 php artisan migrate --force
 
-# 4. Create first admin (one-time)
+# 5. Create first admin (one-time)
 # Set INITIAL_ADMIN_NAME, INITIAL_ADMIN_EMAIL, INITIAL_ADMIN_PASSWORD in .env first
 php bin/setup.php
 # Credentials are removed from .env after setup
 ```
+
+### Manual Database Backup
+
+The active `database/database.sqlite` is intentionally excluded from Git. To use the same tasks and admin login at home, stop the app, manually copy this file to your backup location, then copy it to `database/database.sqlite` on the home computer. The file contains password hashes, so keep the backup private.
 
 ### Existing Installation (Upgrade)
 

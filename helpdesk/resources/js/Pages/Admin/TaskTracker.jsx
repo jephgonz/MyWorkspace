@@ -229,7 +229,66 @@ function TaskForm({ task, onCancel, onSaved }) {
     );
 }
 
-export default function TaskTracker({ tasks = [] }) {
+function NotePanel({ note }) {
+    const form = useForm({ note: note || '' });
+    const [isEditing, setIsEditing] = useState(false);
+
+    const submit = (event) => {
+        event.preventDefault();
+        form.post(appUrl('/admin/task-tracker/note'), {
+            onSuccess: () => setIsEditing(false),
+        });
+    };
+
+    const cancelEdit = () => {
+        form.setData('note', note || '');
+        form.clearErrors();
+        setIsEditing(false);
+    };
+
+    return (
+        <form className="icloud-card p-4 space-y-3" onSubmit={submit}>
+            <div className="flex items-center justify-between gap-3">
+                <h2 className="text-sm font-bold text-[#1d1d1f]">Important notice</h2>
+                <div className="flex items-center gap-3">
+                    <p className="text-xs text-slate-500" aria-live="polite">
+                        {form.recentlySuccessful ? 'Saved' : ''}
+                    </p>
+                    {isEditing ? (
+                        <>
+                            <button className="icloud-btn-secondary" type="button" onClick={cancelEdit} disabled={form.processing}>Cancel</button>
+                            <button className="icloud-btn" type="submit" disabled={form.processing}>
+                                {form.processing ? 'Saving…' : 'Save note'}
+                            </button>
+                        </>
+                    ) : (
+                        <button className="icloud-btn-secondary" type="button" onClick={() => setIsEditing(true)}>Edit note</button>
+                    )}
+                </div>
+            </div>
+            {isEditing ? (
+                <>
+                    <textarea
+                        className="icloud-input icloud-textarea w-full"
+                        aria-label="Important notice"
+                        value={form.data.note}
+                        onChange={(event) => form.setData('note', event.target.value)}
+                        rows="2"
+                        maxLength="10000"
+                        autoFocus
+                    />
+                    {form.errors.note && <p className="text-[0.75rem] text-icloud-danger">{form.errors.note}</p>}
+                </>
+            ) : (
+                <p className="whitespace-pre-wrap break-words text-sm text-slate-700">
+                    {note || <span className="text-slate-400">No important notice yet.</span>}
+                </p>
+            )}
+        </form>
+    );
+}
+
+export default function TaskTracker({ tasks = [], note = '' }) {
     const currentDate = useMemo(() => new Date(), []);
     const currentWeekStart = useMemo(() => startOfWeek(currentDate), [currentDate]);
     const [statusFilter, setStatusFilter] = useState('all');
@@ -411,6 +470,8 @@ export default function TaskTracker({ tasks = [] }) {
                         <button className="icloud-btn shadow-md" type="button" onClick={() => { setEditingTask(null); setShowForm((open) => !open); }}>{showForm ? 'Close form' : '+ Add task'}</button>
                     </div>
                 </div>
+
+                <NotePanel note={note} />
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                     <article className="icloud-card p-4">

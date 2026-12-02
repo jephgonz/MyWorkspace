@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
     exit;
@@ -21,29 +25,25 @@ try {
         exit(1);
     }
 
-    $pdo = Illuminate\Support\Facades\DB::connection()->getPdo();
-    $migration = file_get_contents(__DIR__ . '/../database/migrations/001_create_helpdesk_users.sql');
-    if ($migration === false) {
-        throw new RuntimeException('The user-table migration file could not be read.');
+    if (!Schema::hasTable('helpdesk_users')) {
+        fwrite(STDERR, "Run php artisan migrate --force before creating the first administrator.\n");
+        exit(1);
     }
-    $pdo->exec($migration);
-    $ticketMigration = file_get_contents(__DIR__ . '/../database/migrations/002_create_support_tickets.sql');
-    if ($ticketMigration === false) {
-        throw new RuntimeException('The support ticket migration file could not be read.');
-    }
-    $pdo->exec($ticketMigration);
 
-    $existing = (int) $pdo->query('SELECT COUNT(*) FROM helpdesk_users')->fetchColumn();
-    if ($existing > 0) {
+    if (DB::table('helpdesk_users')->exists()) {
         fwrite(STDERR, "Helpdesk accounts already exist. No initial admin was created.\n");
         exit(1);
     }
 
-    $statement = $pdo->prepare('INSERT INTO helpdesk_users (display_name, email, password_hash, role, is_active) VALUES (:name, :email, :password_hash, \'admin\', 1)');
-    $statement->execute([
-        'name' => $adminName,
+    DB::table('helpdesk_users')->insert([
+        'display_name' => $adminName,
+        'username' => null,
         'email' => $adminEmail,
-        'password_hash' => password_hash($adminPassword, PASSWORD_DEFAULT),
+        'password_hash' => Hash::make($adminPassword),
+        'role' => 'admin',
+        'is_active' => true,
+        'created_at' => now(),
+        'updated_at' => now(),
     ]);
 
     $envFile = dirname(__DIR__) . '/.env';
@@ -56,6 +56,6 @@ try {
     fwrite(STDOUT, "Initial admin account created. Sign in at http://localhost/helpdesk/ using the configured admin email and password.\n");
 } catch (Throwable $exception) {
     error_log('Helpdesk setup error: ' . $exception->getMessage());
-    fwrite(STDERR, "Setup failed. Check the local MySQL settings and Laragon's pdo_mysql extension. Details are in the PHP error log.\n");
+    fwrite(STDERR, "Setup failed. Check the local database configuration. Details are in the PHP error log.\n");
     exit(1);
 }
