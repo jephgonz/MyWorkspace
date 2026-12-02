@@ -146,10 +146,10 @@ export default function DashboardLayout({ title, activePage = 'overview', childr
     };
 
     return (
-        <div className="workbench-layout min-h-screen bg-[#fbfbfd] text-[#1d1d1f] flex flex-col font-sans selection:bg-black/10 selection:text-black relative overflow-x-hidden">
+        <div className="workbench-layout h-screen bg-[#fbfbfd] text-[#1d1d1f] flex flex-col font-sans selection:bg-black/10 selection:text-black relative overflow-hidden">
             <Head title={title ? `${title} · MyWorkspace` : "MyWorkspace"} />
 
-            <header className="workbench-topbar sticky top-0 z-40 w-full h-16 border-b border-slate-200/60 bg-white/80 backdrop-blur-2xl flex items-center justify-between px-4 lg:px-6 transition-colors">
+            <header className="workbench-topbar sticky top-0 z-40 w-full h-16 flex-none border-b border-slate-200/60 bg-white/80 backdrop-blur-2xl flex items-center justify-between px-4 lg:px-6 transition-colors">
                 <div className="flex items-center gap-3 min-w-0">
                     {/* Mobile toggle */}
                     <button
@@ -281,10 +281,10 @@ export default function DashboardLayout({ title, activePage = 'overview', childr
             </header>
 
             {/* Main Application Container */}
-            <div className="flex flex-1 relative z-10 min-w-0">
+            <div className="flex flex-1 relative z-10 min-w-0 overflow-hidden">
                 {/* Left Sidebar */}
                 <aside className={`
-                    fixed lg:static top-16 bottom-0 left-0 z-30
+                    fixed lg:fixed top-16 bottom-0 left-0 z-30
                     w-64 bg-[#f5f5f7]/95 lg:bg-[#f5f5f7]/90 backdrop-blur-2xl
                     border-r border-slate-200/60 flex flex-col justify-between
                     transition-transform duration-350 cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease
@@ -353,7 +353,7 @@ export default function DashboardLayout({ title, activePage = 'overview', childr
                 )}
 
                 {/* Main Content Area */}
-                <main className="flex-1 min-w-0 p-4 lg:p-6 lg:pl-7 relative">
+                <main className="flex-1 min-w-0 overflow-y-auto p-4 lg:ml-64 lg:p-6 lg:pl-7 relative">
                     {/* Flash messages / notifications */}
                     {flash?.success && (
                         <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex items-center justify-between shadow-sm animate-fade-in">

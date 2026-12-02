@@ -247,9 +247,15 @@ function NotePanel({ note }) {
     };
 
     return (
-        <form className="icloud-card p-4 space-y-3" onSubmit={submit}>
+        <form className="icloud-card important-notice-card p-4 space-y-3" onSubmit={submit}>
             <div className="flex items-center justify-between gap-3">
-                <h2 className="text-sm font-bold text-[#1d1d1f]">Important notice</h2>
+                <h2 className="important-notice-title text-sm font-bold">
+                    <svg className="important-notice-spark" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M12 2.75c.55 4.45 2.8 7.7 8.25 9.25-5.45 1.55-7.7 4.8-8.25 9.25C11.45 16.8 9.2 13.55 3.75 12 9.2 10.45 11.45 7.2 12 2.75Z" fill="currentColor"/>
+                        <path d="M19.25 3.25c.17 1.38.87 2.38 2.5 2.88-1.63.5-2.33 1.5-2.5 2.87-.17-1.37-.87-2.37-2.5-2.87 1.63-.5 2.33-1.5 2.5-2.88Z" fill="currentColor"/>
+                    </svg>
+                    <span>Important notice</span>
+                </h2>
                 <div className="flex items-center gap-3">
                     <p className="text-xs text-slate-500" aria-live="polite">
                         {form.recentlySuccessful ? 'Saved' : ''}
@@ -280,9 +286,14 @@ function NotePanel({ note }) {
                     {form.errors.note && <p className="text-[0.75rem] text-icloud-danger">{form.errors.note}</p>}
                 </>
             ) : (
-                <p className="whitespace-pre-wrap break-words text-sm text-slate-700">
-                    {note || <span className="text-slate-400">No important notice yet.</span>}
-                </p>
+                <div className="flex items-start gap-2 text-slate-700">
+                    <svg className="mt-0.5 flex-none text-blue-500/70" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M10.5 6.5H5.75A2.75 2.75 0 0 0 3 9.25v4.5A2.75 2.75 0 0 0 5.75 16.5H8v1.25A2.25 2.25 0 0 1 5.75 20H5v1.5h.75A3.75 3.75 0 0 0 9.5 17.75V6.5h1Zm10.5 0h-4.75A2.75 2.75 0 0 0 13.5 9.25v4.5a2.75 2.75 0 0 0 2.75 2.75h2.25v1.25A2.25 2.25 0 0 1 16.25 20H15.5v1.5h.75a3.75 3.75 0 0 0 3.75-3.75V6.5h1Z"/>
+                    </svg>
+                    <p className="whitespace-pre-wrap break-words text-base italic">
+                        {note || <span className="text-slate-400">No important notice yet.</span>}
+                    </p>
+                </div>
             )}
         </form>
     );
