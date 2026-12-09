@@ -11,6 +11,34 @@ const CARD_TOP = [35, 267, 498];
 const CARD_WIDTH = [351, 351, 350];
 const CARD_HEIGHT = [230, 229, 230];
 const EMPTY_NAMES = Array.from({ length: CARD_COUNT }, () => '');
+const CARD_TEMPLATES = [
+    {
+        id: 'template-1',
+        label: 'Template 1',
+        src: '/public/assets/christmas-card-template.png',
+        cardBounds: {
+            left: CARD_LEFT,
+            top: CARD_TOP,
+            width: CARD_WIDTH,
+            height: CARD_HEIGHT,
+        },
+    },
+    {
+        id: 'template-2',
+        label: 'Template 2',
+        src: '/public/assets/christmas-card-template-2.png',
+        cardBounds: {
+            left: [17.34, 368.81, 719.98],
+            top: [36.84, 266.56, 496.28],
+            width: [351.37, 351.37, 352.3],
+            height: [229.78, 229.78, 230.4],
+        },
+    },
+];
+
+function cardTemplateForPage(pageTemplates, pageIndex) {
+    return CARD_TEMPLATES.find((template) => template.id === pageTemplates[pageIndex]) || CARD_TEMPLATES[0];
+}
 
 function cellText(cell) {
     return cell.text || '';
@@ -24,10 +52,12 @@ function namesFromSheet(sheet, columnIndex, hasHeaderRow) {
         .filter(Boolean);
 }
 
-function CardSheet({ names, onNameChange, onNameBlur, recipientInputs, pageIndex = 0, className = '' }) {
+function CardSheet({ names, onNameChange, onNameBlur, recipientInputs, pageIndex = 0, template, className = '' }) {
+    const { left, top, width, height } = template.cardBounds;
+
     return (
         <div className={`christmas-print-sheet ${className}`} aria-label="Nine Christmas cards print sheet">
-            <img className="christmas-template-image" src={appUrl('/public/assets/christmas-card-template.png')} alt="" />
+            <img className="christmas-template-image" src={appUrl(template.src)} alt="" />
             {names.map((name, index) => {
                 const column = index % 3;
                 const row = Math.floor(index / 3);
@@ -37,10 +67,10 @@ function CardSheet({ names, onNameChange, onNameBlur, recipientInputs, pageIndex
                             <div
                                 className="christmas-card-whiteout"
                                 style={{
-                                    left: `${((CARD_LEFT[column] - 0.5) / TEMPLATE_WIDTH) * 100}%`,
-                                    top: `${((CARD_TOP[row] - 0.5) / TEMPLATE_HEIGHT) * 100}%`,
-                                    width: `${((CARD_WIDTH[column] + 1) / TEMPLATE_WIDTH) * 100}%`,
-                                    height: `${((CARD_HEIGHT[row] + 1) / TEMPLATE_HEIGHT) * 100}%`,
+                                    left: `${((left[column] - 0.5) / TEMPLATE_WIDTH) * 100}%`,
+                                    top: `${((top[row] - 0.5) / TEMPLATE_HEIGHT) * 100}%`,
+                                    width: `${((width[column] + 1) / TEMPLATE_WIDTH) * 100}%`,
+                                    height: `${((height[row] + 1) / TEMPLATE_HEIGHT) * 100}%`,
                                 }}
                                 aria-hidden="true"
                             />
@@ -67,6 +97,7 @@ function CardSheet({ names, onNameChange, onNameBlur, recipientInputs, pageIndex
 
 export default function ChristmasCardGenerator({ directory = [] }) {
     const [names, setNames] = useState(() => [...EMPTY_NAMES]);
+    const [pageTemplates, setPageTemplates] = useState({});
     const [sheets, setSheets] = useState([]);
     const [sheetIndex, setSheetIndex] = useState(0);
     const [columnIndex, setColumnIndex] = useState(0);
@@ -145,8 +176,8 @@ export default function ChristmasCardGenerator({ directory = [] }) {
             }))),
         [directory],
     );
-    const hasUnassignedOfficials = directory.some((category) => category.value === 'officials'
-        && category.groups.some((group) => group.availableForCards === false && group.names.length > 0));
+    const hasUnassignedDirectoryEntries = directory.some((category) => category.groups
+        .some((group) => group.availableForCards === false && group.names.length > 0));
     const pageCount = Math.max(1, Math.ceil(names.length / CARD_COUNT));
     const namedCardCount = names.filter((name) => name.trim().length > 0).length;
 
@@ -232,6 +263,9 @@ export default function ChristmasCardGenerator({ directory = [] }) {
     };
     const addPage = () => setNames((current) => [...current, ...EMPTY_NAMES]);
     const clearNames = () => setNames([...EMPTY_NAMES]);
+    const selectPageTemplate = (pageIndex, templateId) => {
+        setPageTemplates((current) => ({ ...current, [pageIndex]: templateId }));
+    };
 
     return (
         <>
@@ -317,8 +351,8 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                         </label>
                         {directoryGroups.length === 0 && (
                             <p className="text-xs text-slate-500">
-                                {hasUnassignedOfficials
-                                    ? 'Officials need a group assignment before they can be added to cards.'
+                                {hasUnassignedDirectoryEntries
+                                    ? 'Some directory entries need a group assignment before they can be added to cards.'
                                     : 'The directory is empty. Add people in Administration → People Directory.'}
                             </p>
                         )}
@@ -371,13 +405,29 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                 <div className="christmas-preview-pages space-y-5">
                     {Array.from({ length: pageCount }, (_, pageIndex) => (
                         <section key={pageIndex} className="space-y-2">
-                            <h3 className="christmas-ui text-sm font-bold text-slate-600">Page {pageIndex + 1} of {pageCount}</h3>
+                            <div className="christmas-ui flex flex-wrap items-center justify-between gap-3">
+                                <h3 className="text-sm font-bold text-slate-600">Page {pageIndex + 1} of {pageCount}</h3>
+                                <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                                    <span>Design</span>
+                                    <select
+                                        className="icloud-select h-9"
+                                        aria-label={`Design for page ${pageIndex + 1}`}
+                                        value={cardTemplateForPage(pageTemplates, pageIndex).id}
+                                        onChange={(event) => selectPageTemplate(pageIndex, event.target.value)}
+                                    >
+                                        {CARD_TEMPLATES.map((template) => (
+                                            <option key={template.id} value={template.id}>{template.label}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </div>
                             <CardSheet
                                 names={names.slice(pageIndex * CARD_COUNT, (pageIndex + 1) * CARD_COUNT)}
                                 onNameChange={(cardIndex, value) => updateName((pageIndex * CARD_COUNT) + cardIndex, value)}
                                 recipientInputs={recipientInputs}
                                 onNameBlur={(cardIndex) => movePriorityNameToPageStart((pageIndex * CARD_COUNT) + cardIndex)}
                                 pageIndex={pageIndex}
+                                template={cardTemplateForPage(pageTemplates, pageIndex)}
                                 className="christmas-screen-preview"
                             />
                         </section>
@@ -395,6 +445,7 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                         onNameBlur={(cardIndex) => movePriorityNameToPageStart((pageIndex * CARD_COUNT) + cardIndex)}
                         recipientInputs={printRecipientInputs}
                         pageIndex={pageIndex}
+                        template={cardTemplateForPage(pageTemplates, pageIndex)}
                         className="christmas-print-sheet--document"
                     />
                 ))}

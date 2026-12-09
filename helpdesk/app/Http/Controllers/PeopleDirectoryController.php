@@ -26,6 +26,7 @@ class PeopleDirectoryController extends Controller
             'categoryOptions' => ChristmasCardDirectory::CATEGORIES,
             'barangays' => ChristmasCardDirectory::BARANGAYS,
             'barangaySubgroups' => ChristmasCardDirectory::BARANGAY_SUBGROUPS,
+            'consulGroups' => ChristmasCardDirectory::CONSUL_GROUPS,
             'officialGroups' => ChristmasCardDirectory::OFFICIAL_GROUPS,
             'activePage' => 'people-directory',
         ]);
@@ -100,11 +101,12 @@ class PeopleDirectoryController extends Controller
     private function rules(Request $request, ?int $person = null): array
     {
         $category = $request->input('category');
-        $hasSelectableGroup = in_array($category, ['barangay', 'officials'], true);
+        $hasSelectableGroup = in_array($category, ['barangay', 'officials', 'consuls'], true);
         $groupName = $hasSelectableGroup ? $request->input('group_name') : $category;
         $groupRules = match ($category) {
             'barangay' => ['required', 'string', 'max:100', Rule::in(ChristmasCardDirectory::BARANGAYS)],
             'officials' => ['required', 'string', 'max:100', Rule::in(ChristmasCardDirectory::OFFICIAL_GROUPS)],
+            'consuls' => ['required', 'string', 'max:100', Rule::in(ChristmasCardDirectory::CONSUL_GROUPS)],
             default => ['nullable', 'string', 'max:100'],
         };
 
@@ -130,7 +132,7 @@ class PeopleDirectoryController extends Controller
 
     private function groupName(array $validated): string
     {
-        return in_array($validated['category'], ['barangay', 'officials'], true)
+        return in_array($validated['category'], ['barangay', 'officials', 'consuls'], true)
             ? trim($validated['group_name'])
             : $validated['category'];
     }

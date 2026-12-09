@@ -55,6 +55,10 @@ class ChristmasCardDirectoryTest extends TestCase
             ['category' => 'officials', 'group_name' => 'SK Federation President', 'subgroup' => null, 'name' => 'SK Federation President Person', 'created_at' => now(), 'updated_at' => now()],
             ['category' => 'officials', 'group_name' => 'Barangay Chairperson', 'subgroup' => null, 'name' => 'Barangay Chairperson Person', 'created_at' => now(), 'updated_at' => now()],
             ['category' => 'officials', 'group_name' => 'councilors', 'subgroup' => null, 'name' => 'Later Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'consuls', 'group_name' => 'Japan', 'subgroup' => null, 'name' => 'Japan Consul', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'consuls', 'group_name' => 'Malaysia', 'subgroup' => null, 'name' => 'Malaysia Consul', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'consuls', 'group_name' => 'China', 'subgroup' => null, 'name' => 'China Consul', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'consuls', 'group_name' => 'consuls', 'subgroup' => null, 'name' => 'Unassigned Consul', 'created_at' => now(), 'updated_at' => now()],
             ['category' => 'employees', 'group_name' => 'employees', 'subgroup' => null, 'name' => 'Employee Person', 'created_at' => now(), 'updated_at' => now()],
             ['category' => 'barangay', 'group_name' => '1-A', 'subgroup' => 'Barangay Captain', 'name' => 'B Person', 'created_at' => now(), 'updated_at' => now()],
             ['category' => 'barangay', 'group_name' => '1-A', 'subgroup' => 'Barangay Kagawad', 'name' => 'M Kagawad', 'created_at' => now(), 'updated_at' => now()],
@@ -68,6 +72,11 @@ class ChristmasCardDirectoryTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/PeopleDirectory')
                 ->where('barangaySubgroups.0', 'Barangay Captain')
+                ->where('categoryOptions.3.value', 'consuls')
+                ->where('categoryOptions.3.label', 'Consul General')
+                ->where('consulGroups.0', 'China')
+                ->where('consulGroups.1', 'Malaysia')
+                ->where('consulGroups.2', 'Japan')
                 ->where('categoryOptions.4.value', 'employees')
                 ->where('officialGroups.0', 'Mayor')
                 ->where('officialGroups.1', 'Vice Mayor')
@@ -95,6 +104,14 @@ class ChristmasCardDirectoryTest extends TestCase
                 ->where('categories.1.groups.8.name', 'Needs group assignment')
                 ->where('categories.1.groups.8.names.0', 'Later Person')
                 ->where('categories.1.groups.8.availableForCards', false)
+                ->where('categories.3.label', 'Consul General')
+                ->has('categories.3.groups', 4)
+                ->where('categories.3.groups.0.name', 'China')
+                ->where('categories.3.groups.0.people.0.name', 'China Consul')
+                ->where('categories.3.groups.1.name', 'Malaysia')
+                ->where('categories.3.groups.2.name', 'Japan')
+                ->where('categories.3.groups.3.name', 'Needs group assignment')
+                ->where('categories.3.groups.3.availableForCards', false)
                 ->where('categories.4.value', 'employees')
                 ->where('categories.4.groups.0.name', 'Employees')
                 ->where('categories.4.groups.0.people.0.name', 'Employee Person')
@@ -123,6 +140,12 @@ class ChristmasCardDirectoryTest extends TestCase
                 ->where('directory.1.groups.7.name', 'Barangay Chairperson')
                 ->has('directory.1.groups', 9)
                 ->where('directory.1.groups.8.availableForCards', false)
+                ->where('directory.3.label', 'Consul General')
+                ->has('directory.3.groups', 4)
+                ->where('directory.3.groups.0.name', 'China')
+                ->where('directory.3.groups.1.name', 'Malaysia')
+                ->where('directory.3.groups.2.name', 'Japan')
+                ->where('directory.3.groups.3.availableForCards', false)
                 ->where('directory.4.label', 'Employees')
                 ->where('directory.4.groups.0.name', 'Employees')
                 ->where('directory.4.groups.0.names.0', 'Employee Person'));
@@ -189,7 +212,7 @@ class ChristmasCardDirectoryTest extends TestCase
             ->from('/admin/people-directory')
             ->post("/admin/people-directory/{$id}", [
                 'category' => 'consuls',
-                'group_name' => 'Visiting Delegation',
+                'group_name' => 'China',
                 'name' => 'Test Recipient',
             ])
             ->assertRedirect('/admin/people-directory')
@@ -197,7 +220,7 @@ class ChristmasCardDirectoryTest extends TestCase
         $this->assertDatabaseHas('helpdesk_christmas_card_recipients', [
             'id' => $id,
             'category' => 'consuls',
-            'group_name' => 'consuls',
+            'group_name' => 'China',
         ]);
 
         $this->withSession($session)
@@ -207,7 +230,7 @@ class ChristmasCardDirectoryTest extends TestCase
         $this->assertDatabaseMissing('helpdesk_christmas_card_recipients', ['id' => $id]);
     }
 
-    public function test_officials_require_a_valid_group_and_others_use_one_automatic_group(): void
+    public function test_officials_and_consuls_require_valid_groups_and_others_use_one_automatic_group(): void
     {
         $session = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
 
@@ -254,6 +277,37 @@ class ChristmasCardDirectoryTest extends TestCase
                 'name' => "{$group} Recipient",
             ]);
         }
+        foreach (['China', 'Malaysia', 'Japan'] as $country) {
+            $this->withSession($session)
+                ->from('/admin/people-directory')
+                ->post('/admin/people-directory', [
+                    'category' => 'consuls',
+                    'group_name' => $country,
+                    'name' => "{$country} Consul",
+                ])
+                ->assertRedirect('/admin/people-directory')
+                ->assertSessionHasNoErrors();
+        }
+        foreach (['China', 'Malaysia', 'Japan'] as $country) {
+            $this->assertDatabaseHas('helpdesk_christmas_card_recipients', [
+                'category' => 'consuls',
+                'group_name' => $country,
+                'name' => "{$country} Consul",
+            ]);
+        }
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory', [
+                'category' => 'consuls',
+                'group_name' => 'France',
+                'name' => 'Unsupported Consul',
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasErrors('group_name');
+        $this->assertDatabaseMissing('helpdesk_christmas_card_recipients', [
+            'name' => 'Unsupported Consul',
+        ]);
         $this->assertDatabaseMissing('helpdesk_christmas_card_recipients', [
             'name' => 'Unassigned Official',
         ]);

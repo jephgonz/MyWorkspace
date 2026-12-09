@@ -10,7 +10,7 @@ final class ChristmasCardDirectory
         ['value' => 'barangay', 'label' => 'Barangays'],
         ['value' => 'officials', 'label' => 'Officials'],
         ['value' => 'department_heads', 'label' => 'Department heads'],
-        ['value' => 'consuls', 'label' => 'Consuls'],
+        ['value' => 'consuls', 'label' => 'Consul General'],
         ['value' => 'employees', 'label' => 'Employees'],
         ['value' => 'others', 'label' => 'Others'],
     ];
@@ -30,6 +30,12 @@ final class ChristmasCardDirectory
         'Barangay Captain',
         'Barangay Kagawad',
         'Barangay Admin',
+    ];
+
+    public const CONSUL_GROUPS = [
+        'China',
+        'Malaysia',
+        'Japan',
     ];
 
     public const BARANGAYS = [
@@ -53,10 +59,13 @@ final class ChristmasCardDirectory
                 ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
                 ->values();
 
-            if (in_array($category['value'], ['barangay', 'officials'], true)) {
+            if (in_array($category['value'], ['barangay', 'officials', 'consuls'], true)) {
                 $groups = $categoryPeople
                     ->groupBy(static function (object $person) use ($category): string {
                         if ($category['value'] === 'officials' && ! in_array($person->group_name, self::OFFICIAL_GROUPS, true)) {
+                            return '__unassigned__';
+                        }
+                        if ($category['value'] === 'consuls' && ! in_array($person->group_name, self::CONSUL_GROUPS, true)) {
                             return '__unassigned__';
                         }
 
@@ -93,6 +102,11 @@ final class ChristmasCardDirectory
                             $position = array_search($group['name'], self::OFFICIAL_GROUPS, true);
 
                             return $position === false ? count(self::OFFICIAL_GROUPS) : $position;
+                        }
+                        if ($category['value'] === 'consuls') {
+                            $position = array_search($group['name'], self::CONSUL_GROUPS, true);
+
+                            return $position === false ? count(self::CONSUL_GROUPS) : $position;
                         }
 
                         return $group['name'];

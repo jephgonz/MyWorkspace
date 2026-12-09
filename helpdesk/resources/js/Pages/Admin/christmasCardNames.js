@@ -20,6 +20,10 @@ export function formatDirectoryGroupNames(group) {
             : group.names;
     }
 
+    if (group.category === 'consuls') {
+        return group.names.map((name) => `ConGen. ${name}`);
+    }
+
     if (group.category !== 'barangay') return group.names;
 
     return group.people.map(({ name, subgroup }) => {

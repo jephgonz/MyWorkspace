@@ -68,6 +68,13 @@ test('non-barangay directory group names are unchanged', () => {
     assert.deepEqual(formatDirectoryGroupNames(group), ['Official Name']);
 });
 
+test('Consul General card recipients get the ConGen. prefix', () => {
+    assert.deepEqual(
+        formatDirectoryGroupNames({ category: 'consuls', name: 'China', names: ['Consul Name'] }),
+        ['ConGen. Consul Name'],
+    );
+});
+
 test('specified official groups get the Coun. card prefix', () => {
     const groups = [
         '1st District',

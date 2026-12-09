@@ -37,7 +37,7 @@ function BarangaySubgroupField({ subgroup, setSubgroup, subgroups, formId, disab
     );
 }
 
-function OfficialGroupField({ groupName, setGroupName, officialGroups, formId, disabled = false }) {
+function CategoryGroupField({ groupName, setGroupName, groups, placeholder, formId, disabled = false }) {
     return (
         <select
             className="icloud-select h-8 w-full min-w-[150px] text-sm"
@@ -47,16 +47,21 @@ function OfficialGroupField({ groupName, setGroupName, officialGroups, formId, d
             disabled={disabled}
             required
         >
-            <option value="">Select official group</option>
-            {officialGroups.map((group) => <option key={group} value={group}>{group}</option>)}
+            <option value="">{placeholder}</option>
+            {groups.map((group) => <option key={group} value={group}>{group}</option>)}
         </select>
     );
 }
 
-function DirectoryEntry({ person, categoryOptions, barangays, barangaySubgroups, officialGroups }) {
+function DirectoryEntry({ person, categoryOptions, barangays, barangaySubgroups, consulGroups, officialGroups }) {
+    const selectableGroups = person.category === 'officials'
+        ? officialGroups
+        : person.category === 'consuls'
+            ? consulGroups
+            : null;
     const form = useForm({
         category: person.category,
-        group_name: person.category === 'officials' && !officialGroups.includes(person.group_name)
+        group_name: selectableGroups && !selectableGroups.includes(person.group_name)
             ? ''
             : person.group_name,
         subgroup: person.subgroup || '',
@@ -118,11 +123,12 @@ function DirectoryEntry({ person, categoryOptions, barangays, barangaySubgroups,
                                 formId={formId}
                                 disabled={form.processing}
                             />
-                        ) : form.data.category === 'officials' ? (
-                            <OfficialGroupField
+                        ) : ['officials', 'consuls'].includes(form.data.category) ? (
+                            <CategoryGroupField
                                 groupName={form.data.group_name}
                                 setGroupName={(group_name) => saveEntry({ ...form.data, group_name })}
-                                officialGroups={officialGroups}
+                                groups={form.data.category === 'officials' ? officialGroups : consulGroups}
+                                placeholder={form.data.category === 'officials' ? 'Select official group' : 'Select country'}
                                 formId={formId}
                                 disabled={form.processing}
                             />
@@ -185,7 +191,7 @@ function DirectoryEntry({ person, categoryOptions, barangays, barangaySubgroups,
     );
 }
 
-export default function PeopleDirectory({ categories = [], categoryOptions = [], barangays = [], barangaySubgroups = [], officialGroups = [] }) {
+export default function PeopleDirectory({ categories = [], categoryOptions = [], barangays = [], barangaySubgroups = [], consulGroups = [], officialGroups = [] }) {
     const form = useForm({ category: 'barangay', group_name: '', subgroup: '', name: '' });
     const [showForm, setShowForm] = useState(false);
     const [categoryFilter, setCategoryFilter] = useState('all');
@@ -200,7 +206,7 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
             .filter((category) => categoryFilter === 'all' || category.value === categoryFilter)
             .flatMap((category) => category.groups.map((group) => ({
                 id: `${category.value}::${group.name}`,
-                label: category.value === 'officials'
+                label: ['officials', 'consuls'].includes(category.value)
                     ? `${category.label} - ${group.name}`
                     : category.value === 'barangay'
                         ? `${category.label} · ${group.name}`
@@ -262,15 +268,12 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
                     <Collapse open={showForm}>
                         <div className="bg-slate-50/50 p-6">
                             <form
-                                className={`people-directory-add-form grid min-w-0 grid-cols-1 items-end gap-4 ${form.data.category === 'barangay' ? 'xl:grid-cols-5' : form.data.category === 'officials' ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}
+                                className={`people-directory-add-form grid min-w-0 grid-cols-1 items-end gap-4 ${form.data.category === 'barangay' ? 'xl:grid-cols-5' : ['officials', 'consuls'].includes(form.data.category) ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}
                                 onSubmit={(event) => {
                                     event.preventDefault();
                                     form.post(appUrl('/admin/people-directory'), {
                                         preserveScroll: true,
-                                        onSuccess: () => {
-                                            form.reset();
-                                            setShowForm(false);
-                                        },
+                                        onSuccess: () => form.setData('name', ''),
                                     });
                                 }}
                             >
@@ -302,13 +305,16 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
                                         />
                                     </label>
                                 )}
-                                {form.data.category === 'officials' && (
+                                {['officials', 'consuls'].includes(form.data.category) && (
                                     <label className="flex min-w-0 flex-col gap-1.5">
-                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Official group</span>
-                                        <OfficialGroupField
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                            {form.data.category === 'officials' ? 'Official group' : 'Country'}
+                                        </span>
+                                        <CategoryGroupField
                                             groupName={form.data.group_name}
                                             setGroupName={(group_name) => form.setData('group_name', group_name)}
-                                            officialGroups={officialGroups}
+                                            groups={form.data.category === 'officials' ? officialGroups : consulGroups}
+                                            placeholder={form.data.category === 'officials' ? 'Select official group' : 'Select country'}
                                         />
                                     </label>
                                 )}
@@ -412,6 +418,7 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
                                                         categoryOptions={categoryOptions}
                                                         barangays={barangays}
                                                         barangaySubgroups={barangaySubgroups}
+                                                        consulGroups={consulGroups}
                                                         officialGroups={officialGroups}
                                                     />
                                                 ))}
