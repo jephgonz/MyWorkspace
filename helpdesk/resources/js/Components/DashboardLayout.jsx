@@ -26,6 +26,7 @@ const navGroups = [
         links: [
             { key: 'id-generator', label: 'ID Generator', icon: 'id-generator', href: '/admin/tools/id-generator' },
             { key: 'monthly-allocation', label: 'Monthly CSV', icon: 'monthly-allocation', href: '/admin/tools/monthly-allocation' },
+            { key: 'christmas-card', label: 'Christmas Cards', icon: 'christmas-card', href: '/admin/tools/christmas-card' },
         ],
     },
     {
@@ -33,6 +34,7 @@ const navGroups = [
         title: 'ADMINISTRATION',
         links: [
             { key: 'users', label: 'Admin Accounts', icon: 'users', href: '/admin/users' },
+            { key: 'people-directory', label: 'People Directory', icon: 'users', href: '/admin/people-directory' },
         ],
     },
 ];
@@ -78,6 +80,13 @@ function NavIcon({ name, active }) {
                     <line x1="16" y1="2" x2="16" y2="6" />
                     <line x1="8" y1="2" x2="8" y2="6" />
                     <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+            );
+        case 'christmas-card':
+            return (
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="5" width="18" height="14" rx="2" />
+                    <path d="M3 9h18M8 5v4m8-4v4M8 14h8m-8 2h5" />
                 </svg>
             );
         case 'users':

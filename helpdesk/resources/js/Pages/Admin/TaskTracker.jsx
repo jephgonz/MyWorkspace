@@ -302,8 +302,8 @@ function NotePanel({ note }) {
 export default function TaskTracker({ tasks = [], note = '' }) {
     const currentDate = useMemo(() => new Date(), []);
     const currentWeekStart = useMemo(() => startOfWeek(currentDate), [currentDate]);
-    const [statusFilter, setStatusFilter] = useState('all');
-    const [periodFilter, setPeriodFilter] = useState('all');
+    const [statusFilter, setStatusFilter] = useState('todo');
+    const [periodFilter, setPeriodFilter] = useState('week');
     const [selectedWeek, setSelectedWeek] = useState(() => dateKey(currentWeekStart));
     const [selectedMonth, setSelectedMonth] = useState(() => dateKey(currentDate).slice(0, 7));
     const [selectedQuarter, setSelectedQuarter] = useState(String(Math.floor(currentDate.getMonth() / 3) + 1));
@@ -405,10 +405,25 @@ export default function TaskTracker({ tasks = [], note = '' }) {
     const visibleTasks = tasks.filter((task) => {
         if (periodFilter !== 'all') {
             if (!periodRange) return false;
-            return task.status === 'completed'
-                && task.completed_at
-                && task.completed_at.slice(0, 10) >= periodRange.start
-                && task.completed_at.slice(0, 10) < periodRange.end;
+            if (statusFilter === 'completed') {
+                return task.status === 'completed'
+                    && task.completed_at
+                    && task.completed_at.slice(0, 10) >= periodRange.start
+                    && task.completed_at.slice(0, 10) < periodRange.end;
+            }
+            if (statusFilter === 'todo') {
+                return task.status === 'todo'
+                    && (!task.due_date
+                        || (task.due_date.slice(0, 10) >= periodRange.start
+                            && task.due_date.slice(0, 10) < periodRange.end));
+            }
+            if (statusFilter === 'cancelled') {
+                return task.status === 'cancelled'
+                    && task.due_date
+                    && task.due_date.slice(0, 10) >= periodRange.start
+                    && task.due_date.slice(0, 10) < periodRange.end;
+            }
+            return false;
         }
 
         return statusFilter === 'all' || task.status === statusFilter;
@@ -535,7 +550,18 @@ export default function TaskTracker({ tasks = [], note = '' }) {
                         <div className="p-5 border-b border-slate-200/60 flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between bg-slate-50/50">
                         <div className="flex items-center gap-2" role="group">
                             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mr-2">Show</span>
-                            {[['all', 'All'], ['todo', 'To do'], ['completed', 'Completed'], ['cancelled', 'Cancelled']].map(([value, label]) => (
+                            <button
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                                    statusFilter === 'all'
+                                        ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
+                                        : 'border-slate-200/80 bg-white text-slate-600 hover:text-black'
+                                }`}
+                                type="button"
+                                onClick={() => { setStatusFilter('all'); setPeriodFilter('all'); }}
+                            >
+                                All
+                            </button>
+                            {[['todo', 'To do'], ['completed', 'Completed'], ['cancelled', 'Cancelled']].map(([value, label]) => (
                                 <button
                                     key={value}
                                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
@@ -544,7 +570,7 @@ export default function TaskTracker({ tasks = [], note = '' }) {
                                             : 'border-transparent text-slate-600 hover:text-black'
                                     }`}
                                     type="button"
-                                    onClick={() => { setStatusFilter(value); if (value !== 'completed') setPeriodFilter('all'); }}
+                                    onClick={() => setStatusFilter(value)}
                                 >
                                     {label}
                                 </button>
@@ -553,7 +579,7 @@ export default function TaskTracker({ tasks = [], note = '' }) {
                         <div className="flex items-center gap-3 flex-wrap">
                             <div className="flex items-center gap-2" role="group">
                                 <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mr-2">Period</span>
-                                {[['all', 'Any time'], ['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter']].map(([value, label]) => (
+                                {[['week', 'This week'], ['all', 'All time'], ['month', 'Month'], ['quarter', 'Quarter']].map(([value, label]) => (
                                     <button
                                         key={value}
                                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
@@ -562,7 +588,7 @@ export default function TaskTracker({ tasks = [], note = '' }) {
                                                 : 'border-transparent text-slate-600 hover:text-black'
                                         }`}
                                         type="button"
-                                        onClick={() => { setPeriodFilter(value); if (value !== 'all') setStatusFilter('completed'); }}
+                                        onClick={() => setPeriodFilter(value)}
                                     >
                                         {label}
                                     </button>

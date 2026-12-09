@@ -37,6 +37,39 @@ class ExampleTest extends TestCase
             ->component('Auth/Login'));
     }
 
+    public function test_christmas_card_tool_renders_for_an_active_admin(): void
+    {
+        Schema::create('helpdesk_users', function ($table): void {
+            $table->id();
+            $table->string('role');
+            $table->boolean('is_active');
+        });
+        Schema::create('helpdesk_christmas_card_recipients', function ($table): void {
+            $table->id();
+            $table->string('category', 30);
+            $table->string('group_name', 100);
+            $table->string('subgroup', 100)->nullable();
+            $table->string('name', 200);
+            $table->timestamps();
+            $table->unique(['category', 'group_name', 'name']);
+        });
+        DB::table('helpdesk_users')->insert([
+            'id' => 1,
+            'role' => 'admin',
+            'is_active' => 1,
+        ]);
+
+        $this->withSession(['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']])
+            ->get('/admin/tools/christmas-card')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/ChristmasCardGenerator')
+                ->where('activePage', 'christmas-card'));
+
+        Schema::drop('helpdesk_christmas_card_recipients');
+        Schema::drop('helpdesk_users');
+    }
+
     public function test_staff_credentials_cannot_sign_in(): void
     {
         Schema::create('helpdesk_users', function ($table): void {

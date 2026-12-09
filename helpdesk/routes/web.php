@@ -3,10 +3,12 @@
 use App\Http\Controllers\TaskTrackerController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BrowserNotificationController;
+use App\Http\Controllers\ChristmasCardController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DatabaseController;
 use App\Http\Controllers\IdGeneratorController;
 use App\Http\Controllers\MonthlyAllocationController;
+use App\Http\Controllers\PeopleDirectoryController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -45,7 +47,12 @@ Route::middleware('admin')->prefix('admin')->name('admin.')->group(function (): 
     Route::get('/database/record/edit', [DatabaseController::class, 'editForm'])->name('database.record.edit');
     Route::post('/database/record/save', [DatabaseController::class, 'saveRecord'])->name('database.record.save');
     Route::post('/database/record/delete', [DatabaseController::class, 'deleteRecord'])->name('database.record.delete');
+    Route::get('/people-directory', [PeopleDirectoryController::class, 'index'])->name('people-directory');
+    Route::post('/people-directory', [PeopleDirectoryController::class, 'store'])->name('people-directory.store');
+    Route::post('/people-directory/{person}', [PeopleDirectoryController::class, 'update'])->name('people-directory.update');
+    Route::post('/people-directory/{person}/delete', [PeopleDirectoryController::class, 'destroy'])->name('people-directory.destroy');
     Route::get('/tools/id-generator', [IdGeneratorController::class, 'index'])->name('tools.id-generator');
+    Route::get('/tools/christmas-card', [ChristmasCardController::class, 'index'])->name('tools.christmas-card');
     Route::post('/tools/id-generator', [IdGeneratorController::class, 'generate'])->name('tools.id-generator.generate');
     Route::get('/tools/id-generator/preview/{file}', [IdGeneratorController::class, 'preview'])->name('tools.id-generator.preview');
     Route::get('/tools/id-generator/download/{file}', [IdGeneratorController::class, 'download'])->name('tools.id-generator.download');

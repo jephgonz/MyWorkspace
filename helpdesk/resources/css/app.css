@@ -480,3 +480,167 @@ table tbody tr:hover {
     }
 }
 
+.christmas-print-sheet {
+    position: relative;
+    width: 100%;
+    max-width: 1100px;
+    aspect-ratio: 1086 / 768;
+    margin: 0 auto;
+    overflow: hidden;
+    background: #fff;
+}
+
+.christmas-print-document,
+.christmas-print-sheet--document {
+    display: none;
+}
+
+.christmas-template-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.christmas-card-whiteout {
+    position: absolute;
+    z-index: 1;
+    background: #fff;
+}
+
+.christmas-recipient-name {
+    position: absolute;
+    z-index: 2;
+    width: 17.4%;
+    height: 3%;
+    transform: translateY(-3px);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    background: transparent;
+    color: #242424;
+    font-family: "Arial Narrow", Arial, sans-serif;
+    font-size: clamp(10px, 2vw, 21px);
+    font-weight: 700;
+    line-height: 1;
+    text-align: center;
+    text-overflow: clip;
+    white-space: nowrap;
+}
+
+.christmas-recipient-name:focus {
+    outline: 1px dashed #2563eb;
+    outline-offset: 1px;
+}
+
+@page christmas-card-sheet {
+    size: A4 landscape;
+    margin: 0;
+}
+
+.christmas-print-sheet {
+    page: christmas-card-sheet;
+}
+
+@media print {
+    body.christmas-card-print-mode {
+        position: static !important;
+        display: block !important;
+        width: 297mm !important;
+        height: auto !important;
+        min-height: 0 !important;
+        box-sizing: border-box !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        background: #fff !important;
+    }
+
+    body.christmas-card-print-mode #app {
+        display: none !important;
+    }
+
+    body.christmas-card-print-mode > .christmas-print-document {
+        display: block !important;
+        width: 297mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    body.christmas-card-print-mode .christmas-print-sheet--document {
+        display: block !important;
+        position: relative !important;
+        width: 297mm !important;
+        height: 210mm !important;
+        max-width: none !important;
+        aspect-ratio: auto !important;
+        box-sizing: border-box !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        break-inside: avoid !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        break-after: page !important;
+        page-break-after: always !important;
+    }
+
+    body.christmas-card-print-mode .christmas-print-sheet--document:last-child {
+        break-after: auto !important;
+        page-break-after: auto !important;
+    }
+
+    body.christmas-card-print-mode .christmas-recipient-name {
+        border: 0 !important;
+        outline: none !important;
+        background: transparent !important;
+        color: #242424 !important;
+        font-size: 6.2mm;
+    }
+}
+
+    .people-directory-page .icloud-input,
+    .people-directory-page .icloud-select {
+        box-sizing: border-box;
+        line-height: 1.25;
+    }
+
+    .people-directory-add-form .icloud-input,
+    .people-directory-add-form .icloud-select {
+        width: 100%;
+        min-width: 0;
+        padding-top: 8px;
+        padding-bottom: 8px;
+    }
+
+    .people-directory-add-form .icloud-select {
+        padding-right: 34px;
+        background-position: right 8px center;
+    }
+
+    .people-directory-filters .icloud-input,
+    .people-directory-filters .icloud-select {
+        width: 100%;
+        min-width: 0;
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
+
+    .people-directory-filters .icloud-select {
+        padding-right: 34px;
+        background-position: right 8px center;
+    }
+
+    .people-directory-table .icloud-input,
+    .people-directory-table .icloud-select {
+        width: 100%;
+        min-width: 0;
+        padding-top: 4px;
+        padding-bottom: 4px;
+    }
+
+    .people-directory-table .icloud-select {
+        padding-right: 32px;
+        background-position: right 8px center;
+    }
+

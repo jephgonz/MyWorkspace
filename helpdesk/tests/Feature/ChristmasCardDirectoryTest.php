@@ -1,0 +1,289 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class ChristmasCardDirectoryTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Schema::create('helpdesk_users', function ($table): void {
+            $table->id();
+            $table->string('role');
+            $table->boolean('is_active');
+        });
+        DB::table('helpdesk_users')->insert([
+            'id' => 1,
+            'role' => 'admin',
+            'is_active' => 1,
+        ]);
+        Schema::create('helpdesk_christmas_card_recipients', function ($table): void {
+            $table->id();
+            $table->string('category', 30);
+            $table->string('group_name', 100);
+            $table->string('subgroup', 100)->nullable();
+            $table->string('name', 200);
+            $table->timestamps();
+            $table->unique(['category', 'group_name', 'name']);
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        Schema::dropIfExists('helpdesk_christmas_card_recipients');
+        Schema::dropIfExists('helpdesk_users');
+
+        parent::tearDown();
+    }
+
+    public function test_directory_and_card_generator_show_sorted_saved_groups(): void
+    {
+        DB::table('helpdesk_christmas_card_recipients')->insert([
+            ['category' => 'others', 'group_name' => 'Community', 'subgroup' => null, 'name' => 'Zed Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'officials', 'group_name' => '1st District', 'subgroup' => null, 'name' => 'A Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'officials', 'group_name' => '2nd District', 'subgroup' => null, 'name' => 'Second District Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'officials', 'group_name' => '3rd District', 'subgroup' => null, 'name' => 'Third District Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'officials', 'group_name' => 'Vice Mayor', 'subgroup' => null, 'name' => 'Vice Mayor Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'officials', 'group_name' => 'Mayor', 'subgroup' => null, 'name' => 'Mayor Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'officials', 'group_name' => 'IPMR', 'subgroup' => null, 'name' => 'IPMR Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'officials', 'group_name' => 'SK Federation President', 'subgroup' => null, 'name' => 'SK Federation President Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'officials', 'group_name' => 'Barangay Chairperson', 'subgroup' => null, 'name' => 'Barangay Chairperson Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'officials', 'group_name' => 'councilors', 'subgroup' => null, 'name' => 'Later Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'employees', 'group_name' => 'employees', 'subgroup' => null, 'name' => 'Employee Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'barangay', 'group_name' => '1-A', 'subgroup' => 'Barangay Captain', 'name' => 'B Person', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'barangay', 'group_name' => '1-A', 'subgroup' => 'Barangay Kagawad', 'name' => 'M Kagawad', 'created_at' => now(), 'updated_at' => now()],
+            ['category' => 'barangay', 'group_name' => '1-A', 'subgroup' => 'Barangay Admin', 'name' => 'A Admin', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        $session = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
+
+        $this->withSession($session)
+            ->get('/admin/people-directory')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/PeopleDirectory')
+                ->where('barangaySubgroups.0', 'Barangay Captain')
+                ->where('categoryOptions.4.value', 'employees')
+                ->where('officialGroups.0', 'Mayor')
+                ->where('officialGroups.1', 'Vice Mayor')
+                ->where('officialGroups.2', '1st District')
+                ->where('officialGroups.5', 'IPMR')
+                ->where('officialGroups.6', 'SK Federation President')
+                ->where('officialGroups.7', 'Barangay Chairperson')
+                ->where('categories.0.value', 'barangay')
+                ->where('categories.0.groups.0.name', '1-A')
+                ->where('categories.0.groups.0.people.0.subgroup', 'Barangay Captain')
+                ->where('categories.0.groups.0.people.1.name', 'M Kagawad')
+                ->where('categories.0.groups.0.people.2.name', 'A Admin')
+                ->where('categories.1.value', 'officials')
+                ->has('categories.1.groups', 9)
+                ->where('categories.1.groups.0.name', 'Mayor')
+                ->where('categories.1.groups.0.people.0.name', 'Mayor Person')
+                ->where('categories.1.groups.1.name', 'Vice Mayor')
+                ->where('categories.1.groups.2.name', '1st District')
+                ->where('categories.1.groups.2.people.0.name', 'A Person')
+                ->where('categories.1.groups.3.name', '2nd District')
+                ->where('categories.1.groups.4.name', '3rd District')
+                ->where('categories.1.groups.5.name', 'IPMR')
+                ->where('categories.1.groups.6.name', 'SK Federation President')
+                ->where('categories.1.groups.7.name', 'Barangay Chairperson')
+                ->where('categories.1.groups.8.name', 'Needs group assignment')
+                ->where('categories.1.groups.8.names.0', 'Later Person')
+                ->where('categories.1.groups.8.availableForCards', false)
+                ->where('categories.4.value', 'employees')
+                ->where('categories.4.groups.0.name', 'Employees')
+                ->where('categories.4.groups.0.people.0.name', 'Employee Person')
+                ->where('categories.5.value', 'others'));
+
+        $this->withSession($session)
+            ->get('/admin/tools/christmas-card')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/ChristmasCardGenerator')
+                ->where('directory.0.label', 'Barangays')
+                ->where('directory.0.groups.0.names.0', 'B Person')
+                ->where('directory.0.groups.0.people.0.subgroup', 'Barangay Captain')
+                ->where('directory.0.groups.0.people.1.name', 'M Kagawad')
+                ->where('directory.0.groups.0.people.2.name', 'A Admin')
+                ->where('directory.1.label', 'Officials')
+                ->where('directory.1.groups.0.name', 'Mayor')
+                ->where('directory.1.groups.0.names.0', 'Mayor Person')
+                ->where('directory.1.groups.1.name', 'Vice Mayor')
+                ->where('directory.1.groups.2.name', '1st District')
+                ->where('directory.1.groups.2.names.0', 'A Person')
+                ->where('directory.1.groups.3.name', '2nd District')
+                ->where('directory.1.groups.4.name', '3rd District')
+                ->where('directory.1.groups.5.name', 'IPMR')
+                ->where('directory.1.groups.6.name', 'SK Federation President')
+                ->where('directory.1.groups.7.name', 'Barangay Chairperson')
+                ->has('directory.1.groups', 9)
+                ->where('directory.1.groups.8.availableForCards', false)
+                ->where('directory.4.label', 'Employees')
+                ->where('directory.4.groups.0.name', 'Employees')
+                ->where('directory.4.groups.0.names.0', 'Employee Person'));
+    }
+
+    public function test_directory_accepts_first_district_barangays_and_rejects_other_districts(): void
+    {
+        $session = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory', [
+                'category' => 'barangay',
+                'group_name' => 'Matina Pangi',
+                'subgroup' => 'Barangay Kagawad',
+                'name' => 'Barangay Recipient',
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('helpdesk_christmas_card_recipients', [
+            'category' => 'barangay',
+            'group_name' => 'Matina Pangi',
+            'subgroup' => 'Barangay Kagawad',
+            'name' => 'Barangay Recipient',
+        ]);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory', [
+                'category' => 'barangay',
+                'group_name' => 'Agdao Proper',
+                'subgroup' => 'Barangay Kagawad',
+                'name' => 'Outside District',
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasErrors('group_name');
+        $this->assertDatabaseMissing('helpdesk_christmas_card_recipients', ['name' => 'Outside District']);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory', [
+                'category' => 'barangay',
+                'group_name' => '21-C',
+                'subgroup' => 'Mayor',
+                'name' => 'Invalid Subgroup',
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasErrors('subgroup');
+        $this->assertDatabaseMissing('helpdesk_christmas_card_recipients', ['name' => 'Invalid Subgroup']);
+    }
+
+    public function test_directory_entries_can_be_reassigned_and_removed(): void
+    {
+        $id = DB::table('helpdesk_christmas_card_recipients')->insertGetId([
+            'category' => 'others',
+            'group_name' => 'Visitors',
+            'name' => 'Test Recipient',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $session = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post("/admin/people-directory/{$id}", [
+                'category' => 'consuls',
+                'group_name' => 'Visiting Delegation',
+                'name' => 'Test Recipient',
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('helpdesk_christmas_card_recipients', [
+            'id' => $id,
+            'category' => 'consuls',
+            'group_name' => 'consuls',
+        ]);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post("/admin/people-directory/{$id}/delete")
+            ->assertRedirect('/admin/people-directory');
+        $this->assertDatabaseMissing('helpdesk_christmas_card_recipients', ['id' => $id]);
+    }
+
+    public function test_officials_require_a_valid_group_and_others_use_one_automatic_group(): void
+    {
+        $session = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory', [
+                'category' => 'officials',
+                'name' => 'Unassigned Official',
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasErrors('group_name');
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory', [
+                'category' => 'officials',
+                'group_name' => '2nd District',
+                'name' => 'District Official',
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+
+        foreach (['IPMR', 'SK Federation President', 'Barangay Chairperson'] as $group) {
+            $this->withSession($session)
+                ->from('/admin/people-directory')
+                ->post('/admin/people-directory', [
+                    'category' => 'officials',
+                    'group_name' => $group,
+                    'name' => "{$group} Recipient",
+                ])
+                ->assertRedirect('/admin/people-directory')
+                ->assertSessionHasNoErrors();
+        }
+
+        $this->assertDatabaseHas('helpdesk_christmas_card_recipients', [
+            'category' => 'officials',
+            'group_name' => '2nd District',
+            'name' => 'District Official',
+        ]);
+        foreach (['IPMR', 'SK Federation President', 'Barangay Chairperson'] as $group) {
+            $this->assertDatabaseHas('helpdesk_christmas_card_recipients', [
+                'category' => 'officials',
+                'group_name' => $group,
+                'name' => "{$group} Recipient",
+            ]);
+        }
+        $this->assertDatabaseMissing('helpdesk_christmas_card_recipients', [
+            'name' => 'Unassigned Official',
+        ]);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory', [
+                'category' => 'others',
+                'name' => 'Other Recipient',
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('helpdesk_christmas_card_recipients', [
+            'category' => 'others',
+            'group_name' => 'others',
+            'name' => 'Other Recipient',
+        ]);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory', [
+                'category' => 'employees',
+                'name' => 'Employee Recipient',
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('helpdesk_christmas_card_recipients', [
+            'category' => 'employees',
+            'group_name' => 'employees',
+            'name' => 'Employee Recipient',
+        ]);
+    }
+}
