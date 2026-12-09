@@ -2,7 +2,21 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import DashboardLayout from '../../Components/DashboardLayout';
 import { appUrl } from '../../url';
-import { appendCardNames, CARD_COUNT, formatDirectoryGroupNames, isPriorityName, makeCardNames } from './christmasCardNames.js';
+import {
+    appendCardEntries,
+    CARD_COUNT,
+    compactCardEntries,
+    createAllBarangayCaptainsGroup,
+    createDirectorySearchEntries,
+    fillBlankCardEntries,
+    formatDirectoryGroupNames,
+    formatDirectoryGroupSources,
+    isPriorityName,
+    makeCardEntries,
+    removeCardEntry,
+    searchDirectoryEntries,
+    shuffleCardEntries,
+} from './christmasCardNames.js';
 
 const TEMPLATE_WIDTH = 1086;
 const TEMPLATE_HEIGHT = 768;
@@ -10,7 +24,7 @@ const CARD_LEFT = [16, 368, 720];
 const CARD_TOP = [35, 267, 498];
 const CARD_WIDTH = [351, 351, 350];
 const CARD_HEIGHT = [230, 229, 230];
-const EMPTY_NAMES = Array.from({ length: CARD_COUNT }, () => '');
+const createEmptyEntries = (count) => Array.from({ length: count }, () => ({ name: '', source: '' }));
 const CARD_TEMPLATES = [
     {
         id: 'template-1',
@@ -50,6 +64,10 @@ function namesFromSheet(sheet, columnIndex, hasHeaderRow) {
         .slice(hasHeaderRow ? 1 : 0)
         .map((row) => String(row[columnIndex] || '').trim())
         .filter(Boolean);
+}
+
+function excelSourceLabel(fileName, sheetName, columnName) {
+    return ['Excel', fileName, sheetName, columnName].filter(Boolean).join(' · ');
 }
 
 function CardSheet({ names, onNameChange, onNameBlur, recipientInputs, pageIndex = 0, template, className = '' }) {
@@ -96,18 +114,22 @@ function CardSheet({ names, onNameChange, onNameBlur, recipientInputs, pageIndex
 }
 
 export default function ChristmasCardGenerator({ directory = [] }) {
-    const [names, setNames] = useState(() => [...EMPTY_NAMES]);
+    const [entries, setEntries] = useState(() => createEmptyEntries(CARD_COUNT));
+    const names = useMemo(() => entries.map((entry) => entry.name), [entries]);
+    const sources = useMemo(() => entries.map((entry) => entry.source), [entries]);
     const [pageTemplates, setPageTemplates] = useState({});
     const [sheets, setSheets] = useState([]);
     const [sheetIndex, setSheetIndex] = useState(0);
     const [columnIndex, setColumnIndex] = useState(0);
     const [hasHeaderRow, setHasHeaderRow] = useState(true);
-    const [selectedDirectoryGroup, setSelectedDirectoryGroup] = useState('');
     const [fileName, setFileName] = useState('');
     const [error, setError] = useState('');
     const [isReading, setIsReading] = useState(false);
+    const [activeDirectorySearchIndex, setActiveDirectorySearchIndex] = useState(null);
     const recipientInputs = useRef([]);
     const printRecipientInputs = useRef([]);
+    const packedPriorityNames = useRef(new Set());
+    const pendingNameDeletions = useRef(new Set());
 
     useEffect(() => {
         document.body.classList.add('christmas-card-print-mode');
@@ -165,16 +187,28 @@ export default function ChristmasCardGenerator({ directory = [] }) {
         () => namesFromSheet(activeSheet, columnIndex, hasHeaderRow),
         [activeSheet, columnIndex, hasHeaderRow],
     );
-    const directoryGroups = useMemo(
-        () => directory.flatMap((category) => category.groups
+    const directoryGroups = useMemo(() => {
+        const groups = directory.flatMap((category) => category.groups
             .filter((group) => group.availableForCards !== false)
             .map((group) => ({
                 ...group,
                 category: category.value,
                 categoryLabel: category.label,
                 id: `${category.value}::${group.name}`,
-            }))),
+            })));
+        const allCaptainsGroup = createAllBarangayCaptainsGroup(directory);
+
+        return allCaptainsGroup ? [allCaptainsGroup, ...groups] : groups;
+    }, [directory]);
+    const directorySearchEntries = useMemo(
+        () => createDirectorySearchEntries(directory),
         [directory],
+    );
+    const activeDirectorySearchResults = useMemo(
+        () => activeDirectorySearchIndex === null
+            ? []
+            : searchDirectoryEntries(directorySearchEntries, names[activeDirectorySearchIndex]),
+        [activeDirectorySearchIndex, directorySearchEntries, names],
     );
     const hasUnassignedDirectoryEntries = directory.some((category) => category.groups
         .some((group) => group.availableForCards === false && group.names.length > 0));
@@ -209,7 +243,16 @@ export default function ChristmasCardGenerator({ directory = [] }) {
             setColumnIndex(0);
             setHasHeaderRow(true);
             setFileName(file.name);
-            setNames(makeCardNames(namesFromSheet(importedSheets[0], 0, true)));
+            packedPriorityNames.current.clear();
+            pendingNameDeletions.current.clear();
+            const source = excelSourceLabel(
+                file.name,
+                importedSheets[0].name,
+                importedSheets[0].rows[0]?.[0]?.trim() || 'Column 1',
+            );
+            setEntries(makeCardEntries(
+                namesFromSheet(importedSheets[0], 0, true).map((name) => ({ name, source })),
+            ));
         } catch (reason) {
             setSheets([]);
             setFileName('');
@@ -220,49 +263,121 @@ export default function ChristmasCardGenerator({ directory = [] }) {
     };
 
     const updateName = (index, value) => {
-        setNames((current) => current.map((name, nameIndex) => nameIndex === index ? value : name));
+        const currentName = names[index] || '';
+        if (currentName.trim() && !value.trim()) {
+            pendingNameDeletions.current.add(index);
+        } else if (value.trim()) {
+            pendingNameDeletions.current.delete(index);
+        }
+
+        setEntries((current) => current.map((entry, entryIndex) => entryIndex === index
+            ? { ...entry, name: value }
+            : entry));
     };
 
-    const placeImportedName = (index, value) => {
-        if (!isPriorityName(value) || index % CARD_COUNT === 0) {
-            updateName(index, value);
+    const placeEntry = (index, entry) => {
+        pendingNameDeletions.current.delete(index);
+        if (!isPriorityName(entry.name) || index % CARD_COUNT === 0) {
+            setEntries((current) => current.map((currentEntry, entryIndex) => entryIndex === index
+                ? entry
+                : currentEntry));
             return;
         }
 
-        setNames((current) => {
+        setEntries((current) => {
             const next = [...current];
             const newPageStart = next.length;
-            next[index] = '';
-            next.push(...EMPTY_NAMES);
-            next[newPageStart] = value;
+            next[index] = { name: '', source: '' };
+            next.push(...createEmptyEntries(CARD_COUNT));
+            next[newPageStart] = entry;
             return next;
+        });
+    };
+
+    const placeImportedName = (index, value) => {
+        placeEntry(index, {
+            name: value,
+            source: excelSourceLabel(
+                fileName,
+                activeSheet?.name,
+                headerRow[columnIndex]?.trim() || `Column ${columnIndex + 1}`,
+            ),
         });
     };
 
     const movePriorityNameToPageStart = (index) => {
-        setNames((current) => {
-            const value = current[index];
-            if (!isPriorityName(value) || index % CARD_COUNT === 0) return current;
+        setEntries((current) => {
+            const entry = current[index];
+            if (!isPriorityName(entry.name) || packedPriorityNames.current.has(entry.name) || index % CARD_COUNT === 0) return current;
 
             const next = [...current];
             const newPageStart = next.length;
-            next[index] = '';
-            next.push(...EMPTY_NAMES);
-            next[newPageStart] = value;
+            next[index] = { name: '', source: '' };
+            next.push(...createEmptyEntries(CARD_COUNT));
+            next[newPageStart] = entry;
             return next;
         });
     };
 
-    const fillFromExcel = () => setNames(makeCardNames(nameOptions));
+    const handleNameBlur = (index) => {
+        if (pendingNameDeletions.current.has(index)) {
+            pendingNameDeletions.current.clear();
+            setEntries((current) => compactCardEntries(current, packedPriorityNames.current));
+            return;
+        }
+
+        movePriorityNameToPageStart(index);
+    };
+
+    const removeCardName = (index) => {
+        pendingNameDeletions.current.clear();
+        setEntries((current) => removeCardEntry(current, index, packedPriorityNames.current));
+        setActiveDirectorySearchIndex(null);
+    };
+
+    const shuffleNames = () => {
+        setEntries(shuffleCardEntries(entries, packedPriorityNames.current));
+    };
+
+    const fillFromExcel = () => {
+        packedPriorityNames.current.clear();
+        pendingNameDeletions.current.clear();
+        const source = excelSourceLabel(
+            fileName,
+            activeSheet?.name,
+            headerRow[columnIndex]?.trim() || `Column ${columnIndex + 1}`,
+        );
+        setEntries(makeCardEntries(nameOptions.map((name) => ({ name, source }))));
+    };
     const selectDirectoryGroup = (groupId) => {
-        setSelectedDirectoryGroup(groupId);
         const group = directoryGroups.find((candidate) => candidate.id === groupId);
         if (group) {
-            setNames((current) => appendCardNames(current, formatDirectoryGroupNames(group)));
+            const recipientNames = formatDirectoryGroupNames(group);
+            const recipientSources = formatDirectoryGroupSources(group);
+            const recipients = recipientNames.map((name, index) => ({
+                name,
+                source: recipientSources[index] || '',
+            }));
+            if (group.fillBlankSlots) {
+                recipients.forEach((entry) => packedPriorityNames.current.add(entry.name));
+                setEntries((current) => fillBlankCardEntries(current, recipients));
+                return;
+            }
+
+            setEntries((current) => appendCardEntries(current, recipients));
         }
     };
-    const addPage = () => setNames((current) => [...current, ...EMPTY_NAMES]);
-    const clearNames = () => setNames([...EMPTY_NAMES]);
+    const selectDirectoryEntry = (index, entry) => {
+        placeEntry(index, { name: entry.name, source: entry.source });
+        setActiveDirectorySearchIndex(null);
+    };
+    const addPage = () => setEntries((current) => [...current, ...createEmptyEntries(CARD_COUNT)]);
+    const clearNames = () => {
+        packedPriorityNames.current.clear();
+        pendingNameDeletions.current.clear();
+        setEntries(createEmptyEntries(CARD_COUNT));
+        setActiveDirectorySearchIndex(null);
+    };
     const selectPageTemplate = (pageIndex, templateId) => {
         setPageTemplates((current) => ({ ...current, [pageIndex]: templateId }));
     };
@@ -278,86 +393,95 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                         <p className="text-sm text-slate-500 mt-1">Add a name to each card, then print the 9-card sheet on A4 landscape.</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
-                        <span className="rounded-full border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700" aria-live="polite">
-                            Cards with names: {namedCardCount}
-                        </span>
                         <button className="icloud-btn h-10 px-6 shadow-md" type="button" onClick={() => window.print()}>
                             Print / Save as PDF
                         </button>
                     </div>
                 </div>
+                <div className="christmas-ui fixed bottom-4 right-4 z-50 rounded-2xl border border-blue-100 bg-white/95 px-4 py-3 shadow-xl backdrop-blur sm:bottom-6 sm:right-6" aria-live="polite" aria-atomic="true">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Cards with names</p>
+                    <p className="mt-0.5 text-xl font-extrabold leading-none text-blue-700">{namedCardCount}</p>
+                </div>
 
-                <section className="christmas-ui icloud-card overflow-hidden">
-                    <div className="p-5 border-b border-slate-200/60">
-                        <h2 className="text-base font-bold text-[#1d1d1f]">Import names from Excel</h2>
-                        <p className="text-xs text-slate-500 mt-1">Choose a workbook, worksheet, and name column. Names from the first column are placed across as many pages as needed; the workbook stays in your browser.</p>
-                    </div>
-                    <div className="p-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4 items-end">
-                        <label className="flex flex-col gap-1.5">
-                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Excel workbook (.xlsx)</span>
-                            <input className="text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={importWorkbook} disabled={isReading} />
-                            <a className="text-xs font-medium text-blue-600 hover:text-blue-700" href={appUrl('/public/assets/christmas-card-names-template.xlsx')} download>
-                                Download Excel names template
-                            </a>
-                        </label>
-                        {sheets.length > 0 && (
-                            <>
+                <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                    <section className="christmas-ui icloud-card overflow-hidden">
+                        <div className="border-b border-slate-200/60 p-4 sm:p-5">
+                            <h2 className="text-base font-bold text-[#1d1d1f]">Add recipients from the people directory</h2>
+                            <p className="mt-1 text-xs text-slate-500">Choose a saved group to add its people to the next available cards.</p>
+                        </div>
+                        <div className="p-4 sm:p-5">
+                            {directoryGroups.length > 0 ? (
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Worksheet</span>
-                                    <select className="icloud-select h-10" value={sheetIndex} onChange={(event) => { setSheetIndex(Number(event.target.value)); setColumnIndex(0); }}>
-                                        {sheets.map((sheet, index) => <option key={sheet.name} value={index}>{sheet.name}</option>)}
-                                    </select>
-                                </label>
-                                <label className="flex flex-col gap-1.5">
-                                    <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Name column</span>
-                                    <select className="icloud-select h-10" value={columnIndex} onChange={(event) => setColumnIndex(Number(event.target.value))}>
-                                        {Array.from({ length: columnCount }, (_, index) => (
-                                            <option key={index} value={index}>{headerRow[index]?.trim() || `Column ${index + 1}`}</option>
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Recipient group</span>
+                                    <select className="icloud-select h-10" value="" onChange={(event) => selectDirectoryGroup(event.target.value)}>
+                                        <option value="">Select a group…</option>
+                                        {directoryGroups.map((group) => (
+                                            <option key={group.id} value={group.id}>
+                                                {group.categoryLabel} - {group.name} ({group.names.length})
+                                            </option>
                                         ))}
                                     </select>
                                 </label>
-                                <label className="flex items-center gap-2 text-xs text-slate-600 pb-3">
-                                    <input type="checkbox" checked={hasHeaderRow} onChange={(event) => setHasHeaderRow(event.target.checked)} />
-                                    First row contains column names
-                                </label>
-                            </>
-                        )}
-                    </div>
-                    {(isReading || fileName || error) && (
-                        <div className="px-5 pb-5 text-xs" aria-live="polite">
-                            {isReading && <p className="text-slate-500">Reading workbook…</p>}
-                            {!isReading && fileName && !error && <p className="text-emerald-700">{fileName} · {nameOptions.length} names available</p>}
-                            {error && <p className="text-rose-600" role="alert">{error}</p>}
+                            ) : (
+                                <p className="text-xs text-slate-500">
+                                    {hasUnassignedDirectoryEntries
+                                        ? 'Some directory entries need a group assignment before they can be added to cards.'
+                                        : 'The directory is empty. Add people in Administration → People Directory.'}
+                                </p>
+                            )}
+                            {directoryGroups.length > 0 && (
+                                <p className="mt-2 text-xs text-slate-500">Existing card names are kept. Select another group to add more recipients.</p>
+                            )}
                         </div>
-                    )}
-                </section>
+                    </section>
 
-                <section className="christmas-ui icloud-card overflow-hidden">
-                    <div className="p-5 border-b border-slate-200/60">
-                        <h2 className="text-base font-bold text-[#1d1d1f]">Add recipients from the people directory</h2>
-                        <p className="text-xs text-slate-500 mt-1">Choose a saved group to automatically add its people to the next available cards. Existing card names are kept.</p>
-                    </div>
-                    <div className="p-5 flex flex-col gap-3 sm:flex-row sm:items-end">
-                        <label className="flex flex-1 flex-col gap-1.5">
-                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Recipient group</span>
-                            <select className="icloud-select h-10" value={selectedDirectoryGroup} onChange={(event) => selectDirectoryGroup(event.target.value)}>
-                                <option value="">Select a group…</option>
-                                {directoryGroups.map((group) => (
-                                    <option key={group.id} value={group.id}>
-                                        {group.categoryLabel} - {group.name} ({group.names.length})
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        {directoryGroups.length === 0 && (
-                            <p className="text-xs text-slate-500">
-                                {hasUnassignedDirectoryEntries
-                                    ? 'Some directory entries need a group assignment before they can be added to cards.'
-                                    : 'The directory is empty. Add people in Administration → People Directory.'}
-                            </p>
-                        )}
-                    </div>
-                </section>
+                    <section className="christmas-ui icloud-card overflow-hidden">
+                        <div className="border-b border-slate-200/60 p-4 sm:p-5">
+                            <h2 className="text-base font-bold text-[#1d1d1f]">Import names from Excel</h2>
+                            <p className="mt-1 text-xs text-slate-500">Choose a workbook, worksheet, and name column. Names are processed in your browser.</p>
+                        </div>
+                        <div className="p-4 sm:p-5">
+                            <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+                                <label className="flex flex-col gap-1.5">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Excel workbook (.xlsx)</span>
+                                    <input className="text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={importWorkbook} disabled={isReading} />
+                                    <a className="text-xs font-medium text-blue-600 hover:text-blue-700" href={appUrl('/public/assets/christmas-card-names-template.xlsx')} download>
+                                        Download Excel names template
+                                    </a>
+                                </label>
+                                {sheets.length > 0 && (
+                                    <>
+                                        <label className="flex flex-col gap-1.5">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Worksheet</span>
+                                            <select className="icloud-select h-10" value={sheetIndex} onChange={(event) => { setSheetIndex(Number(event.target.value)); setColumnIndex(0); }}>
+                                                {sheets.map((sheet, index) => <option key={sheet.name} value={index}>{sheet.name}</option>)}
+                                            </select>
+                                        </label>
+                                        <label className="flex flex-col gap-1.5">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Name column</span>
+                                            <select className="icloud-select h-10" value={columnIndex} onChange={(event) => setColumnIndex(Number(event.target.value))}>
+                                                {Array.from({ length: columnCount }, (_, index) => (
+                                                    <option key={index} value={index}>{headerRow[index]?.trim() || `Column ${index + 1}`}</option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                        <label className="flex items-center gap-2 text-xs text-slate-600 sm:col-span-2">
+                                            <input type="checkbox" checked={hasHeaderRow} onChange={(event) => setHasHeaderRow(event.target.checked)} />
+                                            First row contains column names
+                                        </label>
+                                    </>
+                                )}
+                            </div>
+                            {(isReading || fileName || error) && (
+                                <div className="mt-4 text-xs" aria-live="polite">
+                                    {isReading && <p className="text-slate-500">Reading workbook…</p>}
+                                    {!isReading && fileName && !error && <p className="text-emerald-700">{fileName} · {nameOptions.length} names available</p>}
+                                    {error && <p className="text-rose-600" role="alert">{error}</p>}
+                                </div>
+                            )}
+                        </div>
+                    </section>
+                </div>
 
                 <section className="christmas-ui icloud-card overflow-hidden">
                     <div className="p-5 border-b border-slate-200/60 flex items-center justify-between gap-3">
@@ -367,6 +491,7 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                         </div>
                         <div className="flex flex-wrap gap-2">
                             {nameOptions.length > 0 && <button className="icloud-btn-secondary h-9 px-4 text-xs" type="button" onClick={fillFromExcel}>Fill pages from Excel</button>}
+                            <button className="icloud-btn-secondary h-9 px-4 text-xs" type="button" onClick={shuffleNames} disabled={namedCardCount < 2}>Shuffle names</button>
                             <button className="icloud-btn-secondary h-9 px-4 text-xs" type="button" onClick={addPage}>+ Add page</button>
                             <button className="icloud-btn-secondary h-9 px-4 text-xs" type="button" onClick={clearNames}>Clear names</button>
                         </div>
@@ -380,8 +505,69 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                                         const nameIndex = (pageIndex * CARD_COUNT) + cardIndex;
                                         return (
                             <div className="rounded-xl border border-slate-200/70 p-3 space-y-2" key={nameIndex}>
-                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider" htmlFor={`christmas-card-name-${nameIndex}`}>Card {cardIndex + 1}</label>
-                                <input id={`christmas-card-name-${nameIndex}`} className="icloud-input h-10" value={name} onChange={(event) => updateName(nameIndex, event.target.value)} maxLength={70} placeholder="Type recipient name" />
+                                <div className="flex items-center justify-between gap-2">
+                                    <label className="shrink-0 text-[10px] font-bold text-slate-500 uppercase tracking-wider" htmlFor={`christmas-card-name-${nameIndex}`}>Card {cardIndex + 1}</label>
+                                    <div className="flex min-w-0 items-center justify-end gap-2">
+                                        <span className="truncate text-right text-[10px] text-slate-500" title={sources[nameIndex] || 'Manual entry'}>
+                                            {sources[nameIndex] || 'Manual entry'}
+                                        </span>
+                                        {name.trim() && (
+                                            <button
+                                                type="button"
+                                                className="shrink-0 text-[10px] font-semibold text-rose-600 hover:text-rose-700"
+                                                aria-label={`Remove card ${cardIndex + 1} name and shift remaining names`}
+                                                title="Remove this name and shift remaining names forward"
+                                                data-remove-card-index={nameIndex}
+                                                onMouseDown={(event) => event.preventDefault()}
+                                                onClick={() => removeCardName(nameIndex)}
+                                            >
+                                                Remove
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                                <input
+                                    id={`christmas-card-name-${nameIndex}`}
+                                    className="icloud-input h-10"
+                                    value={name}
+                                    onChange={(event) => updateName(nameIndex, event.target.value)}
+                                    onFocus={() => setActiveDirectorySearchIndex(nameIndex)}
+                                    onBlur={(event) => {
+                                        if (event.relatedTarget?.dataset?.removeCardIndex !== String(nameIndex)) {
+                                            handleNameBlur(nameIndex);
+                                        }
+                                        setActiveDirectorySearchIndex((current) => current === nameIndex ? null : current);
+                                    }}
+                                    maxLength={70}
+                                    placeholder="Type or search directory"
+                                    autoComplete="off"
+                                    aria-autocomplete="list"
+                                    aria-controls={`christmas-directory-search-${nameIndex}`}
+                                />
+                                {activeDirectorySearchIndex === nameIndex && name.trim() && (
+                                    <div
+                                        id={`christmas-directory-search-${nameIndex}`}
+                                        className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-sm"
+                                        role="listbox"
+                                    >
+                                        {activeDirectorySearchResults.length > 0
+                                            ? activeDirectorySearchResults.map((entry) => (
+                                                <button
+                                                    key={entry.id}
+                                                    type="button"
+                                                    className="block w-full px-3 py-2 text-left hover:bg-blue-50"
+                                                    role="option"
+                                                    aria-selected="false"
+                                                    onMouseDown={(event) => event.preventDefault()}
+                                                    onClick={() => selectDirectoryEntry(nameIndex, entry)}
+                                                >
+                                                    <span className="block text-xs font-medium text-slate-800">{entry.displayName}</span>
+                                                    <span className="block text-[10px] text-slate-500">{entry.source}</span>
+                                                </button>
+                                            ))
+                                            : <p className="px-3 py-2 text-xs text-slate-500">No directory matches. You can enter a name manually.</p>}
+                                    </div>
+                                )}
                                 {nameOptions.length > 0 && (
                                     <select className="icloud-select h-9 text-xs" aria-label={`Choose an imported name for page ${pageIndex + 1}, card ${cardIndex + 1}`} value="" onChange={(event) => { if (event.target.value) placeImportedName(nameIndex, event.target.value); }}>
                                         <option value="">Choose from imported names…</option>
@@ -425,7 +611,7 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                                 names={names.slice(pageIndex * CARD_COUNT, (pageIndex + 1) * CARD_COUNT)}
                                 onNameChange={(cardIndex, value) => updateName((pageIndex * CARD_COUNT) + cardIndex, value)}
                                 recipientInputs={recipientInputs}
-                                onNameBlur={(cardIndex) => movePriorityNameToPageStart((pageIndex * CARD_COUNT) + cardIndex)}
+                                onNameBlur={(cardIndex) => handleNameBlur((pageIndex * CARD_COUNT) + cardIndex)}
                                 pageIndex={pageIndex}
                                 template={cardTemplateForPage(pageTemplates, pageIndex)}
                                 className="christmas-screen-preview"
@@ -442,7 +628,7 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                         key={pageIndex}
                         names={names.slice(pageIndex * CARD_COUNT, (pageIndex + 1) * CARD_COUNT)}
                         onNameChange={(cardIndex, value) => updateName((pageIndex * CARD_COUNT) + cardIndex, value)}
-                        onNameBlur={(cardIndex) => movePriorityNameToPageStart((pageIndex * CARD_COUNT) + cardIndex)}
+                        onNameBlur={(cardIndex) => handleNameBlur((pageIndex * CARD_COUNT) + cardIndex)}
                         recipientInputs={printRecipientInputs}
                         pageIndex={pageIndex}
                         template={cardTemplateForPage(pageTemplates, pageIndex)}
