@@ -88,6 +88,22 @@ const tools = [
         href: '/admin/tools/monthly-allocation',
         desc: 'Download automated weekday allocation schedules as CSV.',
     },
+    {
+        key: 'christmas-card',
+        label: 'Christmas Card Generator',
+        icon: (
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3v3M5.64 5.64l2.12 2.12M3 12h3M5.64 18.36l2.12-2.12M12 18v3M16.24 16.24l2.12 2.12M18 12h3M16.24 7.76l2.12-2.12" />
+                <path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
+            </svg>
+        ),
+        color: '#34a853',
+        gradFrom: 'from-emerald-500/10',
+        borderColor: 'group-hover:border-emerald-500/30',
+        shadowColor: 'group-hover:shadow-[0_8px_30px_rgba(52,168,83,0.12)]',
+        href: '/admin/tools/christmas-card',
+        desc: 'Create and print personalized Christmas cards from directory or Excel names.',
+    },
 ];
 
 function formatDueDate(value) {
