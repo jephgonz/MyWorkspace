@@ -17,8 +17,9 @@ function CalendarView({ tasks, currentDate, onDateClick }) {
     const tasksByDate = useMemo(() => {
         const map = {};
         tasks.forEach((task) => {
-            if (task.due_date) {
-                const key = task.due_date.slice(0, 10);
+            const dateValue = task.status === 'completed' ? task.completed_at : task.due_date;
+            if (dateValue) {
+                const key = dateOnly(dateValue);
                 if (!map[key]) map[key] = [];
                 map[key].push(task);
             }
@@ -46,6 +47,8 @@ function CalendarView({ tasks, currentDate, onDateClick }) {
         }
         return result;
     }, [startDay, daysInMonth]);
+    const selectedDateKey = dateKey(currentDate);
+    const selectedDayTasks = tasksByDate[selectedDateKey] || [];
 
     return (
         <div className="icloud-card p-0 overflow-hidden">
@@ -88,7 +91,7 @@ function CalendarView({ tasks, currentDate, onDateClick }) {
                             const dateKeyStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                             const dayTasks = tasksByDate[dateKeyStr] || [];
                             const isToday = dateKeyStr === todayKey;
-                            const isPast = !isToday && new Date(dateKeyStr) < new Date(todayKey);
+                            const isPast = !isToday && dateKeyStr < todayKey;
                             return (
                                 <button
                                     key={`${weekIndex}-${dayIndex}`}
@@ -135,6 +138,23 @@ function CalendarView({ tasks, currentDate, onDateClick }) {
                     )}
                 </div>
             </div>
+            {selectedDayTasks.length > 0 && (
+                <div className="px-5 pb-5">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">
+                        {formatDueDate(selectedDateKey)}
+                    </p>
+                    <div className="space-y-2">
+                        {selectedDayTasks.map((task) => (
+                            <div key={task.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/70 bg-white px-3 py-2">
+                                <span className="text-sm font-medium text-[#1d1d1f] truncate">{task.title}</span>
+                                <span className={`shrink-0 text-[10px] font-bold ${task.status === 'completed' ? 'text-emerald-700' : task.status === 'cancelled' ? 'text-amber-700' : 'text-blue-700'}`}>
+                                    {statusLabels[task.status]}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
@@ -155,6 +175,11 @@ function formatDueDate(value) {
 
 function dateKey(date) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function dateOnly(value) {
+    if (!value) return '';
+    return String(value).slice(0, 10);
 }
 
 function startOfWeek(date) {
@@ -184,7 +209,7 @@ function TaskForm({ task, onCancel, onSaved }) {
     const form = useForm({
         title: task?.title || '',
         description: task?.description || '',
-        due_date: task?.due_date || '',
+        due_date: dateOnly(task?.due_date),
         status: task?.status || 'todo',
     });
     const submit = (event) => {
@@ -400,30 +425,23 @@ export default function TaskTracker({ tasks = [], note = '' }) {
     const quarterStartMonth = Math.floor(currentDate.getMonth() / 3) * 3;
     const currentQuarterStart = `${currentDate.getFullYear()}-${String(quarterStartMonth + 1).padStart(2, '0')}-01`;
     const currentQuarterEnd = dateKey(new Date(currentDate.getFullYear(), quarterStartMonth + 3, 1));
-    const completedThisQuarter = tasks.filter((task) => task.status === 'completed' && task.completed_at >= currentQuarterStart && task.completed_at < currentQuarterEnd).length;
+    const completedThisQuarter = tasks.filter((task) => task.status === 'completed'
+        && task.completed_at
+        && dateOnly(task.completed_at) >= currentQuarterStart
+        && dateOnly(task.completed_at) < currentQuarterEnd).length;
     const currentQuarter = Math.floor(currentDate.getMonth() / 3) + 1;
     const visibleTasks = tasks.filter((task) => {
         if (periodFilter !== 'all') {
             if (!periodRange) return false;
-            if (statusFilter === 'completed') {
-                return task.status === 'completed'
-                    && task.completed_at
-                    && task.completed_at.slice(0, 10) >= periodRange.start
-                    && task.completed_at.slice(0, 10) < periodRange.end;
-            }
-            if (statusFilter === 'todo') {
-                return task.status === 'todo'
-                    && (!task.due_date
-                        || (task.due_date.slice(0, 10) >= periodRange.start
-                            && task.due_date.slice(0, 10) < periodRange.end));
-            }
-            if (statusFilter === 'cancelled') {
-                return task.status === 'cancelled'
-                    && task.due_date
-                    && task.due_date.slice(0, 10) >= periodRange.start
-                    && task.due_date.slice(0, 10) < periodRange.end;
-            }
-            return false;
+
+            if (statusFilter !== 'all' && task.status !== statusFilter) return false;
+            if (task.status === 'todo' && !task.due_date) return true;
+
+            const dateValue = task.status === 'completed' ? task.completed_at : task.due_date;
+            if (!dateValue) return false;
+
+            const taskDate = dateOnly(dateValue);
+            return taskDate >= periodRange.start && taskDate < periodRange.end;
         }
 
         return statusFilter === 'all' || task.status === statusFilter;
@@ -439,7 +457,6 @@ export default function TaskTracker({ tasks = [], note = '' }) {
         const nextWeek = new Date(selectedWeekDate);
         nextWeek.setDate(nextWeek.getDate() + (amount * 7));
         setSelectedWeek(dateKey(nextWeek));
-        setStatusFilter('completed');
     };
     const closeForm = () => { setShowForm(false); setEditingTask(null); };
     const removeTask = (task) => {
