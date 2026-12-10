@@ -156,6 +156,55 @@ The application is designed to run under a subdirectory such as:
 http://localhost/helpdesk
 ```
 
+### Vercel Setup
+
+The repository includes `api/index.php`, `vercel.json`, `.vercelignore`, and an `npm run vercel-build` script. They provide the Laravel serverless entry point and route public Vite assets before forwarding application requests to Laravel.
+
+Vercel deployment still requires external services:
+
+1. Configure MySQL/Aiven as the application database; local SQLite is not durable on Vercel.
+2. Use signed cookie sessions or configure a database/Redis session store.
+3. Use `array` or an external cache store instead of file cache.
+4. Move ID cards, database exports, snapshots, and monthly ad files to durable external storage.
+5. Run migrations against the deployed database.
+
+The PHP runtime in `vercel.json` is `vercel-php@0.7.4`. If Vercel reports that this runtime is unavailable, update it only to a PHP runtime version currently supported by your Vercel account or PHP adapter.
+
+Configure these variables in the Vercel project settings:
+
+| Variable | Recommended Vercel value |
+|----------|--------------------------|
+| `APP_NAME` | `MyWorkspace` |
+| `APP_ENV` | `production` |
+| `APP_KEY` | A generated 32-byte Laravel key |
+| `APP_DEBUG` | `false` |
+| `APP_URL` | Your deployed Vercel URL |
+| `ASSET_URL` | Your deployed Vite asset URL or leave empty if assets are on the same origin |
+| `DB_CONNECTION` | `mysql` |
+| `MYSQL_DATABASE` | The deployed MySQL/Aiven database name |
+| `DB_HOST` | The deployed MySQL/Aiven host |
+| `DB_PORT` | `3306` or the provider port |
+| `DB_USERNAME` | Database username |
+| `DB_PASSWORD` | Database password |
+| `DB_SSL_CA` | Provider CA path or appropriate Laravel PDO SSL configuration |
+| `SESSION_DRIVER` | `cookie` for a stateless serverless setup |
+| `SESSION_PATH` | `/` |
+| `SESSION_SECURE_COOKIE` | `true` |
+| `CACHE_STORE` | `array` or a durable external cache |
+
+Do not use `DB_CONNECTION=sqlite` on Vercel without external SQLite storage. The local `database/database.sqlite` file is not durable, writable across serverless instances, or suitable for concurrent writes.
+
+Before the first deployment:
+
+```powershell
+composer install --no-dev --optimize-autoloader
+npm install
+npm run build
+php artisan migrate --force
+```
+
+Run migrations locally only after configuring Laravel to connect to the deployed database, or run them through a secure deployment/migration job. Avoid running `migrate:fresh` or `db:wipe` in production.
+
 ### Create the First Administrator
 
 Set these values in `.env`, then run the setup script once:
