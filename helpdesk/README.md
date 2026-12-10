@@ -1,82 +1,191 @@
 # MyWorkspace
 
-MyWorkspace is a Laravel 12 + Inertia.js + React 19 admin application. Sign in at `/` to access the administrator workspace featuring task management, administrator accounts, database tools, the SP ID Generator, and monthly CSV allocation.
+MyWorkspace is a Laravel 12 and Inertia.js administration workspace for internal staff tools. The React 19 frontend provides a monochrome iCloud-inspired interface for managing tasks, administrator accounts, a people directory, database work, and generated documents.
 
-**Tech Stack:** PHP 8.2+, Laravel 12, SQLite (primary), Inertia.js, React 19, TailwindCSS 4, Vite 7
+**Development:** Developed with GitHub Copilot
 
-**UI Theme:** Apple iCloud-inspired monochrome silver design system — SF Pro Display/Inter fonts, glassmorphism topbar/sidebar, `#fbfbfd` / `#f5f5f7` surfaces, `#0071e3` accent blue
+**Tech stack:** PHP 8.2+, Laravel 12, SQLite, MySQL/Aiven for optional backups, Inertia.js 2, React 19, Tailwind CSS 4, Vite 7
 
----
-
-## Current Database Schema
-
-After all migrations, these tables remain active:
-
-| Table | Purpose |
-|-------|---------|
-| `helpdesk_users` | Administrator accounts (username, email, password_hash, role: admin/staff, is_active) |
-| `helpdesk_task_tracker` | Tasks with title, description, due_date, status (todo/completed/cancelled), completed_at, created_by |
-| `helpdesk_task_tracker_notes` | Per-admin persistent notice shown on the task tracker |
-| `helpdesk_notification_settings` | Per-admin browser notification preferences (task_due, etc.) |
-| `helpdesk_settings` | Key-value settings (monthly CSV targets, base amounts, SP ID generator config) |
-| `migrations` | Laravel migration history |
-
-**Removed (irreversible):** tickets, notices, chat tables, task_board, cache/cache_locks
+**Primary location:** `/admin`
 
 ---
 
 ## Features
 
-### Administrator Dashboard (`/admin`)
-Overview of tasks, quick actions, and notification status.
+### Dashboard
 
-### Task Tracker (`/admin/task-tracker`)
-- Create, update, complete, delete tasks
-- Due dates with browser notification reminders
-- Status: `todo`, `completed`, `cancelled` (with `completed_at` timestamp)
-- Indexed by owner + status + created_at for performance
+- Account totals, active accounts, and administrator counts
+- Current pending task count
+- Completed tasks for the current quarter
+- Upcoming task summary
 
-### Administrator Accounts (`/admin/users`)
-- Create new admins (name, email, password, role: admin/staff)
-- Toggle active/inactive status
-- **Usernames** are unique; emails are **not** unique (allows shared inboxes)
-- Staff accounts exist but cannot be promoted via UI
+### Task Tracker
 
-### Database Tools (`/admin/database`)
-- **Table browser** with pagination, search, column visibility
-- **SQL query runner** (read-only SELECT by default; write requires confirmation)
-- **Export** entire SQLite database as `.sqlite` file
-- **Import** `.sqlite` file (replaces local DB; stops app first)
-- **Backup to remote MySQL** — preview → confirm → snapshots destination → clones managed tables
-- **Restore from remote MySQL** — preview → confirm → snapshots local → replaces managed tables
-- **Row-level CRUD** (create/edit/delete records in any table)
-- **Metrics** — row counts, table sizes, remote sync status
-- Managed tables: users, settings, notification_settings, task_tracker, migrations
-- 20,000 row cap per table per database
-- Private snapshots in `storage/app/private/database-backups/`
+- Create, edit, complete, cancel, and delete tasks owned by the signed-in administrator
+- Optional due dates and descriptions
+- Persistent per-administrator note area
+- Tasks sorted by status, due date, completion time, and creation time
+- Due-date browser notifications
 
-### SP ID Generator (`/admin/tools/id-generator`)
-- React page: `resources/js/Pages/Admin/IdGenerator.jsx`
-- GD composition: `app/Services/IdCardGenerator.php`
-- Templates & fonts: `public/tools/sp-id-generator/img/`
-- Requires PHP GD + FreeType
-- Old `/tools/sp-id-generator/` redirects here
+### Administrator Accounts
 
-### Monthly CSV Allocation (`/admin/tools/monthly-allocation`)
-- Generates one row per weekday in selected month
-- Columns: `number,datetime,value,refnumber,ads`
-- Datetime format: `MMM dd, yyyy h:mm AM` (no leading apostrophe)
-- Configurable monthly target (whole pesos) + base weekday amount
-- Remaining total assigned to final two weekdays (month-end rule)
-- Base auto-reduced if target too low; total always matches target
-- Random times (8:00–11:59 AM), refs (100M–199,999,999), random PNG from `MONTHLY_PLAN_AD_DIRECTORY`
-- Settings persisted in `helpdesk_settings` table
-- Throttled: 3 downloads/minute
+- Create and deactivate administrator/staff accounts
+- Unique usernames
+- Staff accounts can be created but cannot be promoted through the staff management interface
+- Admin profile display name, email, username, and password updates
+
+### People Directory
+
+- Manage recipients by category, group, and subgroup
+- Manage categories, groups, and subgroups
+- Save category, group, and subgroup labels together
+- Supports populated barangay, consuls, officials, deputy mayor, district, and other configurable directory categories
+- Directory data is shared with the Christmas card generator
+
+### Christmas Card Generator
+
+- Browse directory recipients by category and group
+- Generate recipient names and card labels for printing
+- Configure category-wide and group/subgroup-specific name abbreviations
+- Configure optional group label prefixes
+- Manage abbreviation and label rules from `/admin/tools/christmas-card`
+
+### ID Card Generator
+
+- Generate SP-style ID card PNG files from a JPEG photo
+- Configure nickname, full name, position, employee number, and text sizes
+- Preview and download generated cards
+- Uses private temporary storage under `storage/app/private/id-generator/cards`
+- Requires PHP `gd` with FreeType support and the bundled templates/fonts
+
+### Monthly Allocation Planner
+
+- Generate a monthly CSV containing each weekday
+- Persist the monthly target and requested weekday allocation
+- Automatically adjust the allocation if the target is too small
+- Assign the remaining target total across the final two weekdays
+- Generate random reference numbers and 8:00 AM–11:59 AM times
+- Select available PNG ads from the configured local directory
+- CSV downloads are limited to three requests per minute
+
+### Database Workbench
+
+- Browse tables and paginate records
+- Search and configure table columns
+- Run read-only SQL; write operations require confirmation
+- Export SQLite as a downloadable `.sqlite` file
+- Import a SQLite database with a backup snapshot
+- Create, edit, and delete rows in compatible tables
+- View table counts and database metrics
+- Preview and apply backup or restore operations between the local SQLite database and MySQL/Aiven
+- Create and download private restore/backup snapshots
 
 ### Browser Notifications
-- Per-admin settings at `/admin/notifications/settings`
-- Task due reminders (enabled by default)
-- Polling endpoint at `/admin/notifications`
+
+- Enable or disable browser notifications per administrator
+- Configure task due-date reminders
+- Poll `/admin/notifications` for due tasks
+
+---
+
+## Database
+
+SQLite is the default application database and should remain the primary runtime database.
+
+MySQL/Aiven is optional and is used for database backup and restore operations. It is not the normal application traffic database.
+
+### Active Tables
+
+| Table | Purpose |
+|-------|---------|
+| `helpdesk_users` | Administrators/staff, usernames, password hashes, roles, and active status |
+| `helpdesk_task_tracker` | Per-administrator tasks, due dates, status, and completion timestamps |
+| `helpdesk_task_tracker_notes` | One persistent task board note per administrator |
+| `helpdesk_notification_settings` | Browser notification preferences |
+| `helpdesk_settings` | Application settings such as monthly allocation targets |
+| `helpdesk_christmas_card_recipients` | People directory entries |
+| `helpdesk_christmas_card_categories` | Directory categories |
+| `helpdesk_christmas_card_groups` | Directory groups |
+| `helpdesk_christmas_card_subgroups` | Directory subgroups |
+| `helpdesk_christmas_card_abbreviation_rules` | Christmas card recipient name abbreviations |
+| `helpdesk_christmas_card_group_label_rules` | Optional Christmas card group label prefixes |
+| `migrations` | Laravel migration history |
+
+Several retired features had tables removed intentionally by migrations. Tickets, notices, chat tables, task-board tables, and database cache tables are not part of the current application.
+
+---
+
+## Requirements
+
+- Windows with XAMPP or another Apache/PHP environment
+- PHP 8.2+
+- Composer
+- Node.js and npm
+- SQLite 3
+- PHP PDO SQLite
+- PHP GD and FreeType support for ID card generation
+- Optional: MySQL/Aiven credentials for database sync
+
+---
+
+## Installation
+
+Run these commands from the project directory.
+
+### XAMPP Setup
+
+```powershell
+if (!(Test-Path .env)) {
+    Copy-Item .env.example .env
+}
+
+if (!(Test-Path database\database.sqlite)) {
+    New-Item -ItemType File -Path database\database.sqlite | Out-Null
+}
+
+composer install
+npm install
+php artisan key:generate
+php artisan migrate --force
+npm run build
+```
+
+The application is designed to run under a subdirectory such as:
+
+```text
+http://localhost/helpdesk
+```
+
+### Create the First Administrator
+
+Set these values in `.env`, then run the setup script once:
+
+```dotenv
+INITIAL_ADMIN_NAME=
+INITIAL_ADMIN_EMAIL=
+INITIAL_ADMIN_PASSWORD=
+```
+
+```powershell
+php bin/setup.php
+```
+
+Remove the `INITIAL_ADMIN_*` variables after setup. The setup script refuses to overwrite an existing administrator setup.
+
+### Existing Installation
+
+Preserve the existing `.env` and `database/database.sqlite` files, then update dependencies and migrations:
+
+```powershell
+composer install
+npm install
+php bin/migrate.php
+php artisan migrate --force
+npm run build
+```
+
+> [!WARNING]
+> Do not run `migrate:fresh`, `db:wipe`, or rollback migrations that remove legacy features. These operations can permanently destroy application data or removed data schemas.
 
 ---
 
@@ -84,193 +193,153 @@ Overview of tasks, quick actions, and notification status.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `APP_NAME` | Application name | `"MyWorkspace"` |
+| `APP_NAME` | Application name | `MyWorkspace` |
 | `APP_ENV` | Environment | `local` |
-| `APP_KEY` | Laravel app key (generate once) | — |
+| `APP_KEY` | Laravel encryption key | Required |
 | `APP_DEBUG` | Debug mode | `true` |
-| `APP_URL` | Public URL | `http://localhost/helpdesk` |
-| `ASSET_URL` | Asset base path | `/helpdesk/public` |
-| `APP_TIMEZONE` | Timezone | `Asia/Manila` |
-| `DB_CONNECTION` | Primary DB driver | `sqlite` |
-| `DB_DATABASE` | SQLite path | `database/database.sqlite` |
-| `MYSQL_DATABASE` | Remote MySQL database name | — |
-| `DB_HOST` | Remote MySQL host | — |
-| `DB_PORT` | Remote MySQL port | `3306` |
-| `DB_USERNAME` | Remote MySQL username | — |
-| `DB_PASSWORD` | Remote MySQL password | — |
-| `DB_SSL_CA` | Remote MySQL CA cert path | `config/certs/ca.pem` |
-| `SESSION_DRIVER` | Session driver | `file` |
-| `SESSION_COOKIE` | Cookie name | `myworkspace` |
-| `INITIAL_ADMIN_NAME` | First admin name (setup only) | — |
-| `INITIAL_ADMIN_EMAIL` | First admin email (setup only) | — |
-| `INITIAL_ADMIN_PASSWORD` | First admin password, 12+ chars (setup only) | — |
-| `MONTHLY_PLAN_NUMBER` | CSV `number` column value | — |
-| `MONTHLY_PLAN_AD_DIRECTORY` | Local path to ad PNGs for CSV | — |
+| `APP_URL` | Public application URL | `http://localhost/helpdesk` |
+| `ASSET_URL` | Public Vite asset base | `/helpdesk/public` |
+| `APP_TIMEZONE` | Application timezone | `Asia/Manila` |
+| `LOG_CHANNEL` | Laravel log channel | `stack` |
+| `LOG_LEVEL` | Log level | `debug` |
+| `DB_CONNECTION` | Primary database connection | `sqlite` |
+| `DB_DATABASE` | SQLite database path | `database/database.sqlite` |
+| `MYSQL_DATABASE` | Optional MySQL/Aiven database | Empty |
+| `DB_HOST` | Optional MySQL/Aiven host | Empty |
+| `DB_PORT` | Optional MySQL/Aiven port | `3306` |
+| `DB_USERNAME` | Optional MySQL/Aiven username | Empty |
+| `DB_PASSWORD` | Optional MySQL/Aiven password | Empty |
+| `DB_SSL_CA` | Optional MySQL SSL CA path | `config/certs/ca.pem` |
+| `SESSION_DRIVER` | Session storage | `file` |
+| `SESSION_COOKIE` | Session cookie name | `myworkspace` |
+| `CACHE_STORE` | Cache storage | `file` |
+| `MONTHLY_PLAN_NUMBER` | Number column in monthly CSV exports | Config default |
+| `MONTHLY_PLAN_AD_DIRECTORY` | Local directory containing PNG ad assets | Config default |
+| `INITIAL_ADMIN_NAME` | One-time setup administrator name | Empty |
+| `INITIAL_ADMIN_EMAIL` | One-time setup administrator email | Empty |
+| `INITIAL_ADMIN_PASSWORD` | One-time setup password | Empty |
+
+The monthly allocation defaults are defined in `config/monthly-allocation.php`.
 
 ---
 
-## Local Setup
+## Development
 
-### New Installation
-
-```powershell
-# 1. Copy the tracked environment template
-if (!(Test-Path .env)) {
-    Copy-Item .env.example .env
-}
-
-# 2. Create SQLite file
-if (!(Test-Path database\database.sqlite)) {
-    New-Item -ItemType File -Path database\database.sqlite | Out-Null
-}
-
-# 3. Install & build
-composer install
-npm install
-npm run build
-
-# 4. Generate key & migrate
-php artisan key:generate
-php artisan migrate --force
-
-# 5. Create first admin (one-time)
-# Set INITIAL_ADMIN_NAME, INITIAL_ADMIN_EMAIL, INITIAL_ADMIN_PASSWORD in .env first
-php bin/setup.php
-# Credentials are removed from .env after setup
-```
-
-### Manual Database Backup
-
-The active `database/database.sqlite` is intentionally excluded from Git. To use the same tasks and admin login at home, stop the app, manually copy this file to your backup location, then copy it to `database/database.sqlite` on the home computer. The file contains password hashes, so keep the backup private.
-
-### Existing Installation (Upgrade)
+Start the full development stack:
 
 ```powershell
-# Preserve existing .env and database/database.sqlite
-composer install
-npm install
-npm run build
-
-# Run username/role migration (idempotent)
-php bin/migrate.php
-
-# Standard migrations
-php artisan migrate --force
-
-# ⚠️ Never run migrate:fresh or db:wipe — they destroy data
-```
-
-### Development
-
-```bash
-# All services (server, queue, logs, Vite)
 composer dev
+```
 
-# Or individually:
+This runs the Laravel server, queue listener, Pail log viewer, and Vite development server concurrently.
+
+Start services individually:
+
+```powershell
 php artisan serve
 php artisan queue:listen --tries=1 --timeout=0
 php artisan pail --timeout=0
 npm run dev
 ```
 
-### Testing
+Build production assets:
 
-```bash
+```powershell
+npm run build
+```
+
+---
+
+## Testing
+
+Run the complete PHP test suite:
+
+```powershell
 composer test
 # or
 php artisan test
 ```
 
+The JavaScript tests cover Christmas card name formatting and monthly allocation calculation. Run them with the repository's configured JavaScript test runner if it is available in the current environment.
+
+---
+
+## Routes
+
+All application administration routes are protected by the `admin` middleware.
+
+| Area | Route |
+|------|-------|
+| Dashboard | `/admin` |
+| Task tracker | `/admin/task-tracker` |
+| Administrators | `/admin/users` |
+| Database workbench | `/admin/database` |
+| People directory | `/admin/people-directory` |
+| SP ID generator | `/admin/tools/id-generator` |
+| Christmas card generator | `/admin/tools/christmas-card` |
+| Monthly allocation | `/admin/tools/monthly-allocation` |
+| Notification settings | `/admin/notifications/settings` |
+| Profile update | `/profile` |
+
+The login page is available at `/`, `/login`, and `/admin/login`.
+
 ---
 
 ## Key Implementation Details
 
-### Routing
-All admin routes under `/admin` prefix with `admin` middleware (`EnsureAdmin`).
-- Root `/` and `/admin/login` → AuthController::show
-- POST `/admin/login` → AuthController::login (throttled 5/min)
-- POST `/logout` → AuthController::logout
-
-### Middleware
-- `admin` — ensures authenticated admin user
-- `throttle:5,1` — login attempts
-- `throttle:3,1` — CSV downloads
-
-### Controllers
-| Controller | Routes |
-|------------|--------|
-| `AuthController` | login, logout |
-| `DashboardController` | admin dashboard |
-| `TaskTrackerController` | CRUD tasks |
-| `UserController` | CRUD admins, toggle status |
-| `DatabaseController` | full DB toolkit |
-| `IdGeneratorController` | ID cards (generate, preview, download) |
-| `MonthlyAllocationController` | CSV download |
-| `BrowserNotificationController` | poll, settings |
-| `ProfileController` | update own profile |
-
-### Services
-- `DatabaseSyncService` — Remote MySQL ↔ SQLite clone logic, preview, snapshots
-- `IdCardGenerator` — GD-based card composition
-
-### Frontend
-- Entry: `resources/js/app.jsx`
-- Pages: `resources/js/Pages/Admin/*.jsx`
-- Components: `resources/js/Components/`
-- Layout: `resources/js/Components/DashboardLayout.jsx` — topbar + collapsible sidebar with grouped nav, profile dropdown, notification center
-- CSS: `resources/css/app.css` (TailwindCSS 4 via Vite plugin)
-  - `@theme` block defines iCloud palette (`--color-icloud-*`), radii, shadows
-  - `@utility` classes: `icloud-card`, `icloud-btn`, `icloud-input`, `icloud-label`, `icloud-page`, `icloud-login-card`, etc.
-  - Animations: `fade-in-up`, `pop-in`, `animate-fade-in`, collapsible slide-down
-- Build: `npm run build` → `public/build/`
+- Authentication is session-based through `AuthController`; middleware verifies that the session user is an active administrator.
+- Staff accounts are distinct in the user schema but are not granted the admin routes.
+- React pages are rendered by Inertia through `resources/js/Pages/Admin`.
+- Shared layout, navigation, profile, notification, and form components are under `resources/js/Components`.
+- Tailwind CSS 4 is configured through `@tailwindcss/vite` in `vite.config.js`.
+- Custom iCloud utility classes and theme colors are defined in `resources/css/app.css`.
+- Vite asset URLs respect `ASSET_URL`.
+- Database sync logic is implemented in `app/Services/DatabaseSyncService.php`.
+- ID card composition is implemented in `app/Services/IdCardGenerator.php`.
+- Christmas card directory taxonomy and migration-safe seed behavior are implemented in `app/Support/ChristmasCardDirectory.php`.
 
 ---
 
-## Important Notes
+## Security and Data Notes
 
-1. **SQLite is primary** — Remote MySQL is backup only, not for app traffic
-2. **Email not unique** — Multiple admins can share an email address
-3. **Usernames are unique** — Generated for staff during `bin/migrate.php`
-4. **Destructive migrations** — Several migrations permanently delete tables; they **cannot be rolled back**
-5. **Cache uses file driver** — `CACHE_STORE=file` (not database)
-6. **Private data** — Snapshots, exports, `.sqlite` files contain password hashes; keep secure
-7. **PHP GD + FreeType required** — For SP ID Generator cards
-8. **Design system** — Uses custom `icloud-*` Tailwind utilities (not standard Tailwind); extend via `@utility` in `app.css`, not `tailwind.config.js`
+- SQLite and database export files contain password hashes and application data. Keep them private.
+- Database backups and ID card outputs are stored outside public web paths.
+- SQL write queries require explicit UI confirmation.
+- Database imports and restore operations create snapshots before replacing managed data.
+- Local SQLite remains authoritative unless an administrator intentionally restores or clones from MySQL/Aiven.
+- ID card uploads accept JPEG images and are limited to 5 MB.
+- The monthly CSV download route is throttled to three requests per minute.
 
 ---
 
-## File Structure Highlights
+## Project Structure
 
-```
+```text
 helpdesk/
 ├── app/
-│   ├── Http/Controllers/       # All controllers
-│   ├── Http/Middleware/        # EnsureAdmin, HandleInertiaRequests
-│   ├── Models/User.php         # Admin model (name, email, password)
-│   ├── Services/
-│   │   ├── DatabaseSyncService.php
-│   │   └── IdCardGenerator.php
-│   └── Providers/AppServiceProvider.php
+│   ├── Http/Controllers/       # Routes and application actions
+│   ├── Http/Middleware/        # Admin and Inertia middleware
+│   ├── Models/                 # Application models
+│   ├── Services/               # Database sync and ID card generation
+│   └── Support/                # Shared directory/card domain helpers
 ├── bin/
-│   ├── migrate.php             # Username/role schema migration (MySQL-aware)
-│   └── setup.php               # First admin creation
-├── config/                     # Laravel config
+│   ├── migrate.php             # Idempotent legacy account migration
+│   └── setup.php               # First-administrator setup
 ├── database/
-│   ├── migrations/             # All migrations (including removed features)
-│   ├── database.sqlite         # Gitignored primary DB
-│   └── factories/seeders/
+│   ├── migrations/             # Schema and data migrations
+│   └── database.sqlite         # Local runtime database, gitignored
 ├── public/
-│   ├── tools/sp-id-generator/img/  # ID card templates & fonts
-│   └── build/                  # Vite output (gitignored)
+│   └── build/                  # Vite build output, gitignored
 ├── resources/
-│   ├── js/Pages/Admin/         # Inertia React pages
-│   ├── js/Components/          # Shared React components
-│   └── css/app.css             # Tailwind entry
-├── routes/web.php              # All routes
-├── storage/app/private/database-backups/  # Private snapshots (gitignored)
-├── .env                        # Gitignored
+│   ├── css/app.css             # Tailwind theme and custom utilities
+│   └── js/
+│       ├── Components/         # Shared React components
+│       └── Pages/Admin/        # Inertia admin pages
+├── routes/web.php              # Application routes
+├── storage/app/private/        # Private exports, snapshots, and cards
+├── tests/                      # PHP and JavaScript tests
+├── .env.example
 ├── composer.json
 ├── package.json
-├── vite.config.js
-└── artisan
+└── vite.config.js
 ```
