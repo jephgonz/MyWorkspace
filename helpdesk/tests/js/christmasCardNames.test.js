@@ -5,6 +5,9 @@ import {
     CARD_COUNT,
     compactCardEntries,
     compactCardNames,
+    createAllConsulsGroup,
+    createAllCouncilorsGroup,
+    createAllDeputyMayorsGroup,
     createAllBarangayCaptainsGroup,
     createDirectorySearchEntries,
     fillBlankCardSlots,
@@ -12,6 +15,7 @@ import {
     formatDirectoryGroupSources,
     isPriorityName,
     makeCardNames,
+    placeCardEntry,
     removeCardEntry,
     searchDirectoryEntries,
     shuffleCardEntries,
@@ -26,24 +30,41 @@ test('ordinary names are filled in groups of nine', () => {
     assert.equal(names[10], '');
 });
 
-test('a PB. name starts a new page and is placed in its first card', () => {
+test('PB. names in a sequence do not start extra pages', () => {
     const names = makeCardNames(['First', 'Second', 'PB. Priority', 'After']);
 
-    assert.equal(names.length, CARD_COUNT * 2);
-    assert.deepEqual(names.slice(0, CARD_COUNT), ['First', 'Second', '', '', '', '', '', '', '']);
-    assert.equal(names[CARD_COUNT], 'PB. Priority');
-    assert.equal(names[CARD_COUNT + 1], 'After');
+    assert.equal(names.length, CARD_COUNT);
+    assert.deepEqual(names.slice(0, 4), ['First', 'Second', 'PB. Priority', 'After']);
 });
 
-test('PB. detection is case-insensitive and each occurrence starts a page', () => {
+test('PB. detection is case-insensitive for a directory group start', () => {
     assert.equal(isPriorityName('pb. Priority'), true);
     assert.equal(isPriorityName('Regular name'), false);
 
-    const names = makeCardNames(['PB. First', 'Regular', 'pb. Second']);
+    const names = appendCardNames(
+        ['Existing recipient', ...Array.from({ length: 8 }, () => '')],
+        ['PB. First', 'pb. Second', 'Regular'],
+    );
 
     assert.equal(names.length, CARD_COUNT * 2);
-    assert.equal(names[0], 'PB. First');
-    assert.equal(names[CARD_COUNT], 'pb. Second');
+    assert.equal(names[0], 'Existing recipient');
+    assert.equal(names[CARD_COUNT], 'PB. First');
+    assert.equal(names[CARD_COUNT + 1], 'pb. Second');
+    assert.equal(names[CARD_COUNT + 2], 'Regular');
+});
+
+test('a later captain in a directory group does not force another page', () => {
+    const names = appendCardNames(
+        ['Existing recipient', ...Array.from({ length: 8 }, () => '')],
+        ['Regular recipient', 'PB. Captain', 'Following recipient'],
+    );
+
+    assert.equal(names.length, CARD_COUNT);
+    assert.deepEqual(names.slice(1, 4), [
+        'Regular recipient',
+        'PB. Captain',
+        'Following recipient',
+    ]);
 });
 
 test('directory recipients append after current entries without overwriting them', () => {
@@ -60,6 +81,25 @@ test('a priority directory recipient starts on the first card of a new page', ()
     assert.equal(names.length, CARD_COUNT * 2);
     assert.equal(names[CARD_COUNT], 'PB. Directory recipient');
     assert.equal(names[CARD_COUNT + 1], 'Next recipient');
+});
+
+test('placing a recipient in card 2 keeps it in that card', () => {
+    const firstPlacement = placeCardEntry(
+        [{ name: 'Existing recipient', source: 'Manual entry' }, ...Array.from({ length: 8 }, () => ({ name: '', source: '' }))],
+        1,
+        { name: 'PB. First Captain', source: 'Barangays · 1-A' },
+    );
+    const entries = placeCardEntry(
+        firstPlacement,
+        2,
+        { name: 'PB. Second Captain', source: 'Barangays · 2-A' },
+    );
+
+    assert.equal(entries.length, CARD_COUNT);
+    assert.deepEqual(entries[0], { name: 'Existing recipient', source: 'Manual entry' });
+    assert.deepEqual(entries[1], { name: 'PB. First Captain', source: 'Barangays · 1-A' });
+    assert.deepEqual(entries[2], { name: 'PB. Second Captain', source: 'Barangays · 2-A' });
+    assert.equal(entries[CARD_COUNT], undefined);
 });
 
 test('barangay card recipients get role abbreviations and captains start the page', () => {
@@ -93,6 +133,103 @@ test('all barangay captains are grouped without kagawads or admins', () => {
     assert.deepEqual(group.names, ['Captain One', 'Captain Two']);
     assert.deepEqual(formatDirectoryGroupNames(group), ['PB. Captain One', 'PB. Captain Two']);
     assert.equal(group.fillBlankSlots, true);
+});
+
+test('all deputy mayors and selected councilor groups can be imported together', () => {
+    const directory = [
+        {
+            value: 'deputy_mayors',
+            label: 'Deputy Mayors',
+            groups: [
+                {
+                    value: 'Iranon Tribe',
+                    label: 'Iranon Tribe',
+                    people: [{ name: 'Deputy One', group_name: 'Iranon Tribe', group_label: 'Iranon Tribe' }],
+                },
+                {
+                    value: 'Sama Tribe',
+                    label: 'Sama Tribe',
+                    people: [{ name: 'Deputy Two', group_name: 'Sama Tribe', group_label: 'Sama Tribe' }],
+                },
+            ],
+        },
+        {
+            value: 'officials',
+            label: 'Officials',
+            groups: [
+                ...[
+                    '1st District',
+                    '2nd District',
+                    '3rd District',
+                    'IPMR',
+                    'SK Federation President',
+                    'Barangay Chairperson',
+                ].map((groupName) => ({
+                    value: groupName,
+                    label: groupName,
+                    people: [{ name: `${groupName} Person`, group_name: groupName, group_label: groupName }],
+                })),
+                {
+                    value: 'Mayor',
+                    label: 'Mayor',
+                    people: [{ name: 'Mayor Person', group_name: 'Mayor', group_label: 'Mayor' }],
+                },
+            ],
+        },
+    ];
+    const deputyMayors = createAllDeputyMayorsGroup(directory);
+    const councilors = createAllCouncilorsGroup(directory);
+
+    assert.equal(deputyMayors.name, 'All Deputy Mayors');
+    assert.deepEqual(formatDirectoryGroupNames(deputyMayors), ['Deputy One', 'Deputy Two']);
+    assert.deepEqual(formatDirectoryGroupSources(deputyMayors), [
+        'Deputy Mayors · Iranon Tribe',
+        'Deputy Mayors · Sama Tribe',
+    ]);
+
+    assert.equal(councilors.name, 'All Councilors');
+    assert.deepEqual(formatDirectoryGroupNames(councilors), [
+        'Coun. 1st District Person',
+        'Coun. 2nd District Person',
+        'Coun. 3rd District Person',
+        'Coun. IPMR Person',
+        'Coun. SK Federation President Person',
+        'Coun. Barangay Chairperson Person',
+    ]);
+    assert.deepEqual(formatDirectoryGroupSources(councilors), [
+        'Officials · 1st District',
+        'Officials · 2nd District',
+        'Officials · 3rd District',
+        'Officials · IPMR',
+        'Officials · SK Federation President',
+        'Officials · Barangay Chairperson',
+    ]);
+});
+
+test('all consuls are grouped with their existing name prefix and sources', () => {
+    const group = createAllConsulsGroup([{
+        value: 'consuls',
+        label: 'Consul General',
+        groups: [
+            {
+                value: 'China',
+                label: 'China',
+                people: [{ name: 'China Consul', group_name: 'China', group_label: 'China' }],
+            },
+            {
+                value: 'Japan',
+                label: 'Japan',
+                people: [{ name: 'Japan Consul', group_name: 'Japan', group_label: 'Japan' }],
+            },
+        ],
+    }]);
+
+    assert.equal(group.name, 'All Consuls');
+    assert.deepEqual(formatDirectoryGroupNames(group), ['ConGen. China Consul', 'ConGen. Japan Consul']);
+    assert.deepEqual(formatDirectoryGroupSources(group), [
+        'Consul General · China',
+        'Consul General · Japan',
+    ]);
 });
 
 test('all captains fill blank cards on the same pages instead of splitting per captain', () => {
@@ -145,11 +282,8 @@ test('manual name edits can search the people directory and keep the selected so
     assert.equal(matches[0].source, 'Barangays · 1-A · Barangay Captain');
 });
 
-test('deleting a name compacts later names while preserving packed captain cards', () => {
-    const names = compactCardNames(
-        ['First Recipient', '', 'PB. Captain One', 'PB. Captain Two'],
-        new Set(['PB. Captain One', 'PB. Captain Two']),
-    );
+test('deleting a name compacts later names in order without reapplying page breaks', () => {
+    const names = compactCardNames(['First Recipient', '', 'PB. Captain One', 'PB. Captain Two']);
 
     assert.deepEqual(names.slice(0, 3), ['First Recipient', 'PB. Captain One', 'PB. Captain Two']);
     assert.equal(names.length, CARD_COUNT);
@@ -160,7 +294,7 @@ test('compacting card entries keeps source labels attached to their names', () =
         { name: 'First Recipient', source: 'Excel · recipients.xlsx' },
         { name: '', source: '' },
         { name: 'PB. Captain', source: 'Barangays · 1-A · Barangay Captain' },
-    ], new Set(['PB. Captain']));
+    ]);
 
     assert.deepEqual(entries.slice(0, 2), [
         { name: 'First Recipient', source: 'Excel · recipients.xlsx' },
@@ -173,12 +307,29 @@ test('removing a card entry compacts following names and keeps their sources', (
         { name: 'First Recipient', source: 'Excel · list.xlsx' },
         { name: 'Deleted Recipient', source: 'Manual entry' },
         { name: 'PB. Captain', source: 'Barangays · 1-A · Barangay Captain' },
-    ], 1, new Set(['PB. Captain']));
+    ], 1);
 
     assert.deepEqual(entries.slice(0, 2), [
         { name: 'First Recipient', source: 'Excel · list.xlsx' },
         { name: 'PB. Captain', source: 'Barangays · 1-A · Barangay Captain' },
     ]);
+});
+
+test('removing a name keeps later recipients sequential across the page', () => {
+    const entries = removeCardEntry([
+        { name: 'First Recipient', source: '' },
+        { name: 'Deleted Recipient', source: '' },
+        { name: 'PB. Captain', source: 'Barangays · 1-A · Barangay Captain' },
+        { name: 'Following Recipient', source: '' },
+        ...Array.from({ length: 5 }, () => ({ name: '', source: '' })),
+    ], 1);
+
+    assert.deepEqual(entries.slice(0, 3), [
+        { name: 'First Recipient', source: '' },
+        { name: 'PB. Captain', source: 'Barangays · 1-A · Barangay Captain' },
+        { name: 'Following Recipient', source: '' },
+    ]);
+    assert.equal(entries.length, CARD_COUNT);
 });
 
 test('shuffling randomizes populated cards while keeping source labels attached', () => {
@@ -187,7 +338,7 @@ test('shuffling randomizes populated cards while keeping source labels attached'
         { name: 'Second', source: 'Source 2' },
         { name: '', source: '' },
         { name: 'Third', source: 'Source 3' },
-    ], new Set(), () => 0);
+    ], () => 0);
 
     assert.deepEqual(entries.slice(0, 3), [
         { name: 'Second', source: 'Source 2' },
@@ -197,11 +348,11 @@ test('shuffling randomizes populated cards while keeping source labels attached'
     assert.equal(entries.length, CARD_COUNT);
 });
 
-test('shuffling packed captains keeps them together on the same page', () => {
+test('shuffling captain names does not create extra pages', () => {
     const entries = shuffleCardEntries([
         { name: 'Regular recipient', source: 'Manual entry' },
         { name: 'PB. Captain', source: 'Barangays · 1-A · Barangay Captain' },
-    ], new Set(['PB. Captain']), () => 0);
+    ], () => 0);
 
     assert.deepEqual(entries.slice(0, 2), [
         { name: 'PB. Captain', source: 'Barangays · 1-A · Barangay Captain' },

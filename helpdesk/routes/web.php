@@ -49,6 +49,15 @@ Route::middleware('admin')->prefix('admin')->name('admin.')->group(function (): 
     Route::post('/database/record/delete', [DatabaseController::class, 'deleteRecord'])->name('database.record.delete');
     Route::get('/people-directory', [PeopleDirectoryController::class, 'index'])->name('people-directory');
     Route::post('/people-directory', [PeopleDirectoryController::class, 'store'])->name('people-directory.store');
+    Route::post('/people-directory/categories', [PeopleDirectoryController::class, 'storeCategory'])->name('people-directory.categories.store');
+    Route::post('/people-directory/categories/{category}', [PeopleDirectoryController::class, 'updateCategory'])->name('people-directory.categories.update');
+    Route::post('/people-directory/categories/{category}/delete', [PeopleDirectoryController::class, 'destroyCategory'])->name('people-directory.categories.destroy');
+    Route::post('/people-directory/categories/{category}/groups', [PeopleDirectoryController::class, 'storeGroup'])->name('people-directory.groups.store');
+    Route::post('/people-directory/groups/{group}', [PeopleDirectoryController::class, 'updateGroup'])->name('people-directory.groups.update');
+    Route::post('/people-directory/groups/{group}/delete', [PeopleDirectoryController::class, 'destroyGroup'])->name('people-directory.groups.destroy');
+    Route::post('/people-directory/categories/{category}/subgroups', [PeopleDirectoryController::class, 'storeSubgroup'])->name('people-directory.subgroups.store');
+    Route::post('/people-directory/subgroups/{subgroup}', [PeopleDirectoryController::class, 'updateSubgroup'])->name('people-directory.subgroups.update');
+    Route::post('/people-directory/subgroups/{subgroup}/delete', [PeopleDirectoryController::class, 'destroySubgroup'])->name('people-directory.subgroups.destroy');
     Route::post('/people-directory/{person}', [PeopleDirectoryController::class, 'update'])->name('people-directory.update');
     Route::post('/people-directory/{person}/delete', [PeopleDirectoryController::class, 'destroy'])->name('people-directory.destroy');
     Route::get('/tools/id-generator', [IdGeneratorController::class, 'index'])->name('tools.id-generator');

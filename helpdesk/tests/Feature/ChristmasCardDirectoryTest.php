@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Support\ChristmasCardDirectory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -32,10 +33,77 @@ class ChristmasCardDirectoryTest extends TestCase
             $table->timestamps();
             $table->unique(['category', 'group_name', 'name']);
         });
+
+        Schema::create('helpdesk_christmas_card_categories', function ($table): void {
+            $table->string('value', 30)->primary();
+            $table->string('label', 100)->unique();
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->timestamps();
+        });
+        Schema::create('helpdesk_christmas_card_groups', function ($table): void {
+            $table->id();
+            $table->string('category_value', 30);
+            $table->string('name', 100);
+            $table->string('label', 100);
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->boolean('available_for_cards')->default(true);
+            $table->timestamps();
+            $table->unique(['category_value', 'name']);
+        });
+        Schema::create('helpdesk_christmas_card_subgroups', function ($table): void {
+            $table->id();
+            $table->string('category_value', 30);
+            $table->string('name', 100);
+            $table->string('label', 100);
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->timestamps();
+            $table->unique(['category_value', 'name']);
+        });
+
+        $timestamp = now();
+        foreach (ChristmasCardDirectory::CATEGORIES as $index => $category) {
+            DB::table('helpdesk_christmas_card_categories')->insert([
+                'value' => $category['value'],
+                'label' => $category['label'],
+                'sort_order' => $index,
+                'created_at' => $timestamp,
+                'updated_at' => $timestamp,
+            ]);
+            $groupNames = match ($category['value']) {
+                'barangay' => ChristmasCardDirectory::BARANGAYS,
+                'officials' => ChristmasCardDirectory::OFFICIAL_GROUPS,
+                'consuls' => ChristmasCardDirectory::CONSUL_GROUPS,
+                default => [$category['value']],
+            };
+            foreach ($groupNames as $groupIndex => $name) {
+                DB::table('helpdesk_christmas_card_groups')->insert([
+                    'category_value' => $category['value'],
+                    'name' => $name,
+                    'label' => $name === $category['value'] ? $category['label'] : $name,
+                    'sort_order' => $groupIndex,
+                    'available_for_cards' => true,
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ]);
+            }
+        }
+        foreach (ChristmasCardDirectory::BARANGAY_SUBGROUPS as $index => $name) {
+            DB::table('helpdesk_christmas_card_subgroups')->insert([
+                'category_value' => 'barangay',
+                'name' => $name,
+                'label' => $name,
+                'sort_order' => $index,
+                'created_at' => $timestamp,
+                'updated_at' => $timestamp,
+            ]);
+        }
     }
 
     protected function tearDown(): void
     {
+        Schema::dropIfExists('helpdesk_christmas_card_subgroups');
+        Schema::dropIfExists('helpdesk_christmas_card_groups');
+        Schema::dropIfExists('helpdesk_christmas_card_categories');
         Schema::dropIfExists('helpdesk_christmas_card_recipients');
         Schema::dropIfExists('helpdesk_users');
 
@@ -230,7 +298,7 @@ class ChristmasCardDirectoryTest extends TestCase
         $this->assertDatabaseMissing('helpdesk_christmas_card_recipients', ['id' => $id]);
     }
 
-    public function test_officials_and_consuls_require_valid_groups_and_others_use_one_automatic_group(): void
+    public function test_people_are_validated_against_their_configured_category_groups(): void
     {
         $session = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
 
@@ -316,6 +384,7 @@ class ChristmasCardDirectoryTest extends TestCase
             ->from('/admin/people-directory')
             ->post('/admin/people-directory', [
                 'category' => 'others',
+                'group_name' => 'others',
                 'name' => 'Other Recipient',
             ])
             ->assertRedirect('/admin/people-directory')
@@ -330,6 +399,7 @@ class ChristmasCardDirectoryTest extends TestCase
             ->from('/admin/people-directory')
             ->post('/admin/people-directory', [
                 'category' => 'employees',
+                'group_name' => 'employees',
                 'name' => 'Employee Recipient',
             ])
             ->assertRedirect('/admin/people-directory')
@@ -340,4 +410,128 @@ class ChristmasCardDirectoryTest extends TestCase
             'name' => 'Employee Recipient',
         ]);
     }
+
+    public function test_categories_groups_and_subgroups_can_be_managed_without_deleting_assigned_people(): void
+    {
+        $session = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory/categories', ['label' => 'Volunteer Teams'])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $category = DB::table('helpdesk_christmas_card_categories')->where('value', 'volunteer_teams')->first();
+        $this->assertNotNull($category);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory/categories/volunteer_teams', ['label' => 'Volunteer Program'])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('helpdesk_christmas_card_categories', [
+            'value' => 'volunteer_teams',
+            'label' => 'Volunteer Program',
+        ]);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory/categories/volunteer_teams/groups', ['label' => 'Neighborhood 1'])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $group = DB::table('helpdesk_christmas_card_groups')
+            ->where('category_value', 'volunteer_teams')
+            ->where('name', 'Neighborhood 1')
+            ->first();
+        $this->assertNotNull($group);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post("/admin/people-directory/groups/{$group->id}", ['label' => 'Neighborhood Team 1'])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory/categories/volunteer_teams/subgroups', ['label' => 'Core Volunteer'])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $subgroup = DB::table('helpdesk_christmas_card_subgroups')
+            ->where('category_value', 'volunteer_teams')
+            ->where('name', 'Core Volunteer')
+            ->first();
+        $this->assertNotNull($subgroup);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post("/admin/people-directory/subgroups/{$subgroup->id}", ['label' => 'Core Volunteer Team'])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+
+        $this->withSession($session)
+            ->get('/admin/tools/christmas-card')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('directory.6.value', 'volunteer_teams')
+                ->where('directory.6.label', 'Volunteer Program')
+                ->where('directory.6.groups.0.name', 'Neighborhood Team 1')
+                ->where('directory.6.groups.0.value', 'Neighborhood 1'));
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory', [
+                'category' => 'volunteer_teams',
+                'group_name' => 'Neighborhood 1',
+                'subgroup' => 'Core Volunteer',
+                'name' => 'Volunteer Person',
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $personId = DB::table('helpdesk_christmas_card_recipients')->where('name', 'Volunteer Person')->value('id');
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post("/admin/people-directory/groups/{$group->id}/delete")
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasErrors('form');
+        $this->assertDatabaseHas('helpdesk_christmas_card_groups', ['id' => $group->id]);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post("/admin/people-directory/subgroups/{$subgroup->id}/delete")
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasErrors('form');
+        $this->assertDatabaseHas('helpdesk_christmas_card_subgroups', ['id' => $subgroup->id]);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory/categories/volunteer_teams/delete')
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasErrors('form');
+        $this->assertDatabaseHas('helpdesk_christmas_card_recipients', ['id' => $personId]);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post("/admin/people-directory/{$personId}/delete")
+            ->assertRedirect('/admin/people-directory');
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post("/admin/people-directory/groups/{$group->id}/delete")
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post("/admin/people-directory/subgroups/{$subgroup->id}/delete")
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory/categories/volunteer_teams/delete')
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseMissing('helpdesk_christmas_card_categories', ['value' => 'volunteer_teams']);
+        $this->assertDatabaseMissing('helpdesk_christmas_card_groups', ['id' => $group->id]);
+        $this->assertDatabaseMissing('helpdesk_christmas_card_subgroups', ['id' => $subgroup->id]);
+    }
+
 }

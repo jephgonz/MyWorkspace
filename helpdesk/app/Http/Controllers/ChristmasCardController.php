@@ -16,10 +16,13 @@ class ChristmasCardController extends Controller
             ->orderBy('group_name')
             ->orderBy('name')
             ->get(['id', 'category', 'group_name', 'subgroup', 'name']);
+        $categories = DB::table('helpdesk_christmas_card_categories')->orderBy('sort_order')->get();
+        $groups = DB::table('helpdesk_christmas_card_groups')->orderBy('sort_order')->get();
+        $subgroups = DB::table('helpdesk_christmas_card_subgroups')->orderBy('sort_order')->get();
 
         return Inertia::render('Admin/ChristmasCardGenerator', [
             'activePage' => 'christmas-card',
-            'directory' => ChristmasCardDirectory::categoriesWithGroups($people),
+            'directory' => ChristmasCardDirectory::categoriesWithGroups($people, $categories, $groups, $subgroups),
         ]);
     }
 }

@@ -1,27 +1,26 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useForm } from '@inertiajs/react';
 import DashboardLayout from '../../Components/DashboardLayout';
 import Collapse from '../../Components/Collapse.jsx';
 import { appUrl } from '../../url';
 
-function BarangayGroupField({ groupName, setGroupName, barangays, idPrefix, formId, disabled = false }) {
+function GroupField({ groupName, setGroupName, groups, formId, disabled = false }) {
     return (
         <select
             className="icloud-select h-8 w-full min-w-[150px] text-sm"
-            id={`${idPrefix}-group`}
             form={formId}
             value={groupName}
             onChange={(event) => setGroupName(event.target.value)}
             disabled={disabled}
             required
         >
-            <option value="">Select barangay</option>
-            {barangays.map((barangay) => <option key={barangay} value={barangay}>{barangay}</option>)}
+            <option value="">Select group</option>
+            {groups.map((group) => <option key={group.id || group.name} value={group.value || group.name}>{group.label}</option>)}
         </select>
     );
 }
 
-function BarangaySubgroupField({ subgroup, setSubgroup, subgroups, formId, disabled = false, required = false }) {
+function SubgroupField({ subgroup, setSubgroup, subgroups, formId, disabled = false, required = false }) {
     return (
         <select
             className="icloud-select h-8 w-full min-w-[150px] text-sm"
@@ -32,43 +31,234 @@ function BarangaySubgroupField({ subgroup, setSubgroup, subgroups, formId, disab
             required={required}
         >
             <option value="">Select subgroup</option>
-            {subgroups.map((option) => <option key={option} value={option}>{option}</option>)}
+            {subgroups.map((option) => <option key={option.name} value={option.name}>{option.label}</option>)}
         </select>
     );
 }
 
-function CategoryGroupField({ groupName, setGroupName, groups, placeholder, formId, disabled = false }) {
+function TaxonomyItemEditor({ item, kind }) {
+    const form = useForm({ label: item.label });
+    const deleteForm = useForm({});
+    const endpoint = kind === 'group'
+        ? `/admin/people-directory/groups/${item.id}`
+        : `/admin/people-directory/subgroups/${item.id}`;
+    const deleteEndpoint = `${endpoint}/delete`;
+    const label = kind === 'group' ? 'group' : 'subgroup';
+
     return (
-        <select
-            className="icloud-select h-8 w-full min-w-[150px] text-sm"
-            form={formId}
-            value={groupName}
-            onChange={(event) => setGroupName(event.target.value)}
-            disabled={disabled}
-            required
+        <form
+            className="flex flex-wrap items-start gap-2"
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.post(appUrl(endpoint), { preserveScroll: true });
+            }}
         >
-            <option value="">{placeholder}</option>
-            {groups.map((group) => <option key={group} value={group}>{group}</option>)}
-        </select>
+            <div className="min-w-[180px] flex-1">
+                <input
+                    className="icloud-input h-9 text-sm"
+                    value={form.data.label}
+                    onChange={(event) => form.setData('label', event.target.value)}
+                    maxLength={100}
+                    aria-label={`${label} name`}
+                    required
+                />
+                {form.errors.label && <p className="mt-1 text-xs text-rose-600" role="alert">{form.errors.label}</p>}
+                {form.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{form.errors.form}</p>}
+                {deleteForm.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{deleteForm.errors.form}</p>}
+            </div>
+            <button className="icloud-btn-secondary h-9 px-3 text-xs" type="submit" disabled={form.processing}>Save</button>
+            <button
+                className="h-9 px-2 text-xs font-semibold text-rose-600 hover:text-rose-800 disabled:opacity-50"
+                type="button"
+                disabled={deleteForm.processing}
+                onClick={() => {
+                    if (window.confirm(`Delete this ${label}? It can only be deleted when no people use it.`)) {
+                        deleteForm.post(appUrl(deleteEndpoint), { preserveScroll: true });
+                    }
+                }}
+            >
+                Delete
+            </button>
+        </form>
     );
 }
 
-function DirectoryEntry({ person, categoryOptions, barangays, barangaySubgroups, consulGroups, officialGroups }) {
-    const selectableGroups = person.category === 'officials'
-        ? officialGroups
-        : person.category === 'consuls'
-            ? consulGroups
-            : null;
+function TaxonomyCategoryEditor({ category }) {
+    const categoryForm = useForm({ label: category.label });
+    const deleteCategoryForm = useForm({});
+    const groupForm = useForm({ label: '' });
+    const subgroupForm = useForm({ label: '' });
+
+    return (
+        <details className="rounded-xl border border-slate-200/70 bg-white">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700">
+                {category.label}
+                <span className="ml-2 text-xs font-normal text-slate-400">
+                    {category.groups.length} groups · {category.subgroups.length} subgroups
+                </span>
+            </summary>
+            <div className="space-y-5 border-t border-slate-200/70 p-4">
+                <div>
+                    <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">Category</p>
+                    <form
+                        className="flex flex-wrap items-start gap-2"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            categoryForm.post(appUrl(`/admin/people-directory/categories/${category.value}`), { preserveScroll: true });
+                        }}
+                    >
+                        <div className="min-w-[180px] flex-1">
+                            <input
+                                className="icloud-input h-9 text-sm"
+                                value={categoryForm.data.label}
+                                onChange={(event) => categoryForm.setData('label', event.target.value)}
+                                maxLength={100}
+                                aria-label={`${category.label} category name`}
+                                required
+                            />
+                            {categoryForm.errors.label && <p className="mt-1 text-xs text-rose-600" role="alert">{categoryForm.errors.label}</p>}
+                            {categoryForm.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{categoryForm.errors.form}</p>}
+                            {deleteCategoryForm.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{deleteCategoryForm.errors.form}</p>}
+                        </div>
+                        <button className="icloud-btn-secondary h-9 px-3 text-xs" type="submit" disabled={categoryForm.processing}>Save category</button>
+                        <button
+                            className="h-9 px-2 text-xs font-semibold text-rose-600 hover:text-rose-800 disabled:opacity-50"
+                            type="button"
+                            disabled={deleteCategoryForm.processing}
+                            onClick={() => {
+                                if (window.confirm('Delete this category and its groups/subgroups? Categories with people assigned cannot be deleted.')) {
+                                    deleteCategoryForm.post(appUrl(`/admin/people-directory/categories/${category.value}/delete`), { preserveScroll: true });
+                                }
+                            }}
+                        >
+                            Delete category
+                        </button>
+                    </form>
+                </div>
+
+                <div className="space-y-3">
+                    <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Groups</h3>
+                    {category.groups.map((group) => group.id ? (
+                        <TaxonomyItemEditor key={group.id} item={group} kind="group" />
+                    ) : (
+                        <p key={group.name} className="text-xs text-slate-500">{group.label} · needs group setup</p>
+                    ))}
+                    <form
+                        className="flex flex-wrap items-start gap-2"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            groupForm.post(appUrl(`/admin/people-directory/categories/${category.value}/groups`), {
+                                preserveScroll: true,
+                                onSuccess: () => groupForm.reset(),
+                            });
+                        }}
+                    >
+                        <div className="min-w-[180px] flex-1">
+                            <input
+                                className="icloud-input h-9 text-sm"
+                                value={groupForm.data.label}
+                                onChange={(event) => groupForm.setData('label', event.target.value)}
+                                maxLength={100}
+                                placeholder="New group name"
+                                aria-label={`Add group to ${category.label}`}
+                                required
+                            />
+                            {groupForm.errors.label && <p className="mt-1 text-xs text-rose-600" role="alert">{groupForm.errors.label}</p>}
+                            {groupForm.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{groupForm.errors.form}</p>}
+                        </div>
+                        <button className="icloud-btn-secondary h-9 px-3 text-xs" type="submit" disabled={groupForm.processing}>Add group</button>
+                    </form>
+                </div>
+
+                <div className="space-y-3">
+                    <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Subgroups</h3>
+                    {category.subgroups.map((subgroup) => (
+                        <TaxonomyItemEditor key={subgroup.id} item={subgroup} kind="subgroup" />
+                    ))}
+                    <form
+                        className="flex flex-wrap items-start gap-2"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            subgroupForm.post(appUrl(`/admin/people-directory/categories/${category.value}/subgroups`), {
+                                preserveScroll: true,
+                                onSuccess: () => subgroupForm.reset(),
+                            });
+                        }}
+                    >
+                        <div className="min-w-[180px] flex-1">
+                            <input
+                                className="icloud-input h-9 text-sm"
+                                value={subgroupForm.data.label}
+                                onChange={(event) => subgroupForm.setData('label', event.target.value)}
+                                maxLength={100}
+                                placeholder="New subgroup name"
+                                aria-label={`Add subgroup to ${category.label}`}
+                                required
+                            />
+                            {subgroupForm.errors.label && <p className="mt-1 text-xs text-rose-600" role="alert">{subgroupForm.errors.label}</p>}
+                            {subgroupForm.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{subgroupForm.errors.form}</p>}
+                        </div>
+                        <button className="icloud-btn-secondary h-9 px-3 text-xs" type="submit" disabled={subgroupForm.processing}>Add subgroup</button>
+                    </form>
+                </div>
+            </div>
+        </details>
+    );
+}
+
+function TaxonomyManager({ categories }) {
+    const form = useForm({ label: '' });
+
+    return (
+        <section className="icloud-card overflow-hidden">
+            <div className="border-b border-slate-200/60 p-6">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Directory setup</p>
+                <h2 className="mt-1 text-xl font-bold text-[#1d1d1f]">Manage categories, groups &amp; subgroups</h2>
+                <p className="mt-1 text-xs text-slate-500">Changes here also update the Christmas Card Generator. Items with people assigned cannot be deleted.</p>
+            </div>
+            <div className="space-y-4 p-4 sm:p-6">
+                <form
+                    className="flex flex-wrap items-start gap-2"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        form.post(appUrl('/admin/people-directory/categories'), {
+                            preserveScroll: true,
+                            onSuccess: () => form.reset(),
+                        });
+                    }}
+                >
+                    <div className="min-w-[220px] flex-1">
+                        <input
+                            className="icloud-input h-10 text-sm"
+                            value={form.data.label}
+                            onChange={(event) => form.setData('label', event.target.value)}
+                            maxLength={100}
+                            placeholder="New category name"
+                            aria-label="New category name"
+                            required
+                        />
+                        {form.errors.label && <p className="mt-1 text-xs text-rose-600" role="alert">{form.errors.label}</p>}
+                        {form.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{form.errors.form}</p>}
+                    </div>
+                    <button className="icloud-btn h-10 px-4 text-xs" type="submit" disabled={form.processing}>Add category</button>
+                </form>
+                <div className="space-y-2">
+                    {categories.map((category) => <TaxonomyCategoryEditor key={category.value} category={category} />)}
+                </div>
+            </div>
+        </section>
+    );
+}
+
+function DirectoryEntry({ person, categories, categoryOptions }) {
     const form = useForm({
         category: person.category,
-        group_name: selectableGroups && !selectableGroups.includes(person.group_name)
-            ? ''
-            : person.group_name,
+        group_name: person.group_name,
         subgroup: person.subgroup || '',
         name: person.name,
     });
     const formId = `directory-person-${person.id}`;
-    const categoryLabel = categoryOptions.find((option) => option.value === form.data.category)?.label || form.data.category;
+    const currentCategory = categories.find((category) => category.value === form.data.category);
 
     const updateCategory = (category) => {
         form.setData({
@@ -114,26 +304,16 @@ function DirectoryEntry({ person, categoryOptions, barangays, barangaySubgroups,
                 </td>
                 <td className="px-4 py-2">
                     <div className="space-y-1">
-                        {form.data.category === 'barangay' ? (
-                            <BarangayGroupField
+                        {currentCategory?.groups.length > 0 ? (
+                            <GroupField
                                 groupName={form.data.group_name}
                                 setGroupName={(group_name) => saveEntry({ ...form.data, group_name })}
-                                barangays={barangays}
-                                idPrefix={`person-${person.id}`}
-                                formId={formId}
-                                disabled={form.processing}
-                            />
-                        ) : ['officials', 'consuls'].includes(form.data.category) ? (
-                            <CategoryGroupField
-                                groupName={form.data.group_name}
-                                setGroupName={(group_name) => saveEntry({ ...form.data, group_name })}
-                                groups={form.data.category === 'officials' ? officialGroups : consulGroups}
-                                placeholder={form.data.category === 'officials' ? 'Select official group' : 'Select country'}
+                                groups={currentCategory.groups}
                                 formId={formId}
                                 disabled={form.processing}
                             />
                         ) : (
-                            <span className="text-sm text-slate-600">{categoryLabel}</span>
+                            <span className="text-sm text-slate-600">{currentCategory?.label || form.data.category}</span>
                         )}
                         {form.processing ? (
                             <span className="block text-[10px] text-slate-400" role="status">Saving this person…</span>
@@ -143,11 +323,11 @@ function DirectoryEntry({ person, categoryOptions, barangays, barangaySubgroups,
                     </div>
                 </td>
                 <td className="px-4 py-2">
-                    {form.data.category === 'barangay' ? (
-                        <BarangaySubgroupField
+                    {currentCategory?.subgroups.length > 0 ? (
+                        <SubgroupField
                             subgroup={form.data.subgroup}
                             setSubgroup={(subgroup) => saveEntry({ ...form.data, subgroup })}
-                            subgroups={barangaySubgroups}
+                            subgroups={currentCategory.subgroups}
                             formId={formId}
                             disabled={form.processing}
                         />
@@ -191,8 +371,13 @@ function DirectoryEntry({ person, categoryOptions, barangays, barangaySubgroups,
     );
 }
 
-export default function PeopleDirectory({ categories = [], categoryOptions = [], barangays = [], barangaySubgroups = [], consulGroups = [], officialGroups = [] }) {
-    const form = useForm({ category: 'barangay', group_name: '', subgroup: '', name: '' });
+export default function PeopleDirectory({ categories = [], categoryOptions = [] }) {
+    const form = useForm({
+        category: categories[0]?.value || '',
+        group_name: '',
+        subgroup: '',
+        name: '',
+    });
     const [showForm, setShowForm] = useState(false);
     const [categoryFilter, setCategoryFilter] = useState('all');
     const [groupFilter, setGroupFilter] = useState('all');
@@ -204,14 +389,18 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
     const groupOptions = useMemo(
         () => categories
             .filter((category) => categoryFilter === 'all' || category.value === categoryFilter)
-            .flatMap((category) => category.groups.map((group) => ({
-                id: `${category.value}::${group.name}`,
-                label: ['officials', 'consuls'].includes(category.value)
-                    ? `${category.label} - ${group.name}`
-                    : category.value === 'barangay'
-                        ? `${category.label} · ${group.name}`
-                        : category.label,
-            }))),
+            .flatMap((category) => category.groups
+                .filter((group) => group.people.length > 0)
+                .map((group) => ({
+                    id: `${category.value}::${group.value || group.name}`,
+                    label: ['officials', 'consuls'].includes(category.value)
+                        ? `${category.label} - ${group.label}`
+                        : category.value === 'barangay'
+                            ? `${category.label} · ${group.label}`
+                            : category.groups.length === 1
+                                ? category.label
+                                : `${category.label} · ${group.label}`,
+                }))),
         [categories, categoryFilter],
     );
     const activeGroupFilter = groupOptions.some((group) => group.id === groupFilter) ? groupFilter : 'all';
@@ -223,7 +412,7 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
             .map((category) => ({
                 ...category,
                 groups: category.groups
-                    .filter((group) => activeGroupFilter === 'all' || `${category.value}::${group.name}` === activeGroupFilter)
+                    .filter((group) => activeGroupFilter === 'all' || `${category.value}::${group.value || group.name}` === activeGroupFilter)
                     .map((group) => ({
                         ...group,
                         people: group.people.filter((person) => person.name.toLocaleLowerCase().includes(query)),
@@ -236,6 +425,37 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
         (total, category) => total + category.groups.reduce((count, group) => count + group.people.length, 0),
         0,
     );
+    const selectedCategory = categories.find((category) => category.value === form.data.category);
+
+    useEffect(() => {
+        if (categories.length === 0) return;
+        if (!selectedCategory) {
+            form.setData({
+                ...form.data,
+                category: categories[0]?.value || '',
+                group_name: '',
+                subgroup: '',
+            });
+            return;
+        }
+
+        const groupExists = selectedCategory.groups.some((group) => (group.value || group.name) === form.data.group_name);
+        const subgroupExists = selectedCategory.subgroups.some((subgroup) => subgroup.name === form.data.subgroup);
+        if ((!groupExists && form.data.group_name) || (!subgroupExists && form.data.subgroup)) {
+            form.setData({
+                ...form.data,
+                group_name: groupExists ? form.data.group_name : '',
+                subgroup: subgroupExists ? form.data.subgroup : '',
+            });
+        }
+    }, [categories, form.data, selectedCategory]);
+
+    useEffect(() => {
+        if (categoryFilter !== 'all' && !categories.some((category) => category.value === categoryFilter)) {
+            setCategoryFilter('all');
+            setGroupFilter('all');
+        }
+    }, [categories, categoryFilter]);
 
     const updateCategory = (category) => {
         form.setData({
@@ -252,7 +472,7 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
                 <header>
                     <p className="text-[10px] font-bold uppercase tracking-widest text-blue-600">Administration</p>
                     <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-[#1d1d1f]">People directory</h1>
-                    <p className="mt-1 text-sm text-slate-500">Manage card recipients by category. Barangay recipients are grouped by barangay and subgroup, limited to Davao City’s 1st district.</p>
+                    <p className="mt-1 text-sm text-slate-500">Manage card recipients by category, group, and subgroup.</p>
                 </header>
 
                 <section className="icloud-card overflow-hidden">
@@ -268,7 +488,7 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
                     <Collapse open={showForm}>
                         <div className="bg-slate-50/50 p-6">
                             <form
-                                className={`people-directory-add-form grid min-w-0 grid-cols-1 items-end gap-4 ${form.data.category === 'barangay' ? 'xl:grid-cols-5' : ['officials', 'consuls'].includes(form.data.category) ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}
+                                className={`people-directory-add-form grid min-w-0 grid-cols-1 items-end gap-4 ${selectedCategory?.subgroups.length ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}
                                 onSubmit={(event) => {
                                     event.preventDefault();
                                     form.post(appUrl('/admin/people-directory'), {
@@ -283,38 +503,29 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
                                         {categoryOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                                     </select>
                                 </label>
-                                {form.data.category === 'barangay' && (
+                                {selectedCategory?.groups.length > 0 && (
                                     <label className="flex min-w-0 flex-col gap-1.5">
-                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Barangay</span>
-                                        <BarangayGroupField
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Group</span>
+                                        <GroupField
                                             groupName={form.data.group_name}
                                             setGroupName={(group_name) => form.setData('group_name', group_name)}
-                                            barangays={barangays}
-                                            idPrefix="new-person"
+                                            groups={selectedCategory.groups}
                                         />
                                     </label>
                                 )}
-                                {form.data.category === 'barangay' && (
+                                {selectedCategory && selectedCategory.groups.length === 0 && (
+                                    <p className="text-xs text-slate-500 xl:col-span-full" role="status">
+                                        Add a group to this category in Directory setup before adding people.
+                                    </p>
+                                )}
+                                {selectedCategory?.subgroups.length > 0 && (
                                     <label className="flex min-w-0 flex-col gap-1.5">
                                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Subgroup</span>
-                                        <BarangaySubgroupField
+                                        <SubgroupField
                                             subgroup={form.data.subgroup}
                                             setSubgroup={(subgroup) => form.setData('subgroup', subgroup)}
-                                            subgroups={barangaySubgroups}
+                                            subgroups={selectedCategory.subgroups}
                                             required
-                                        />
-                                    </label>
-                                )}
-                                {['officials', 'consuls'].includes(form.data.category) && (
-                                    <label className="flex min-w-0 flex-col gap-1.5">
-                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                                            {form.data.category === 'officials' ? 'Official group' : 'Country'}
-                                        </span>
-                                        <CategoryGroupField
-                                            groupName={form.data.group_name}
-                                            setGroupName={(group_name) => form.setData('group_name', group_name)}
-                                            groups={form.data.category === 'officials' ? officialGroups : consulGroups}
-                                            placeholder={form.data.category === 'officials' ? 'Select official group' : 'Select country'}
                                         />
                                     </label>
                                 )}
@@ -322,7 +533,7 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
                                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Name</span>
                                     <input className="icloud-input h-10" value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} maxLength={200} placeholder="Person’s full name" required />
                                 </label>
-                                <button className="icloud-btn h-10 w-full min-w-0 whitespace-nowrap px-3 text-xs" type="submit" disabled={form.processing}>Add to directory</button>
+                                <button className="icloud-btn h-10 w-full min-w-0 whitespace-nowrap px-3 text-xs" type="submit" disabled={form.processing || !selectedCategory?.groups.length}>Add to directory</button>
                                 {Object.keys(form.errors).length > 0 && (
                                     <p className="text-xs text-rose-600 md:col-span-full" role="alert">
                                         {Object.values(form.errors).join(' ')}
@@ -332,6 +543,8 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
                         </div>
                     </Collapse>
                 </section>
+
+                <TaxonomyManager categories={categories} />
 
                 <section className="icloud-card overflow-hidden">
                     <div className="p-6 border-b border-slate-200/60 flex items-center justify-between">
@@ -403,11 +616,11 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
                                             </th>
                                         </tr>
                                         {category.groups.map((group) => (
-                                            <React.Fragment key={`${category.value}-${group.name}`}>
+                                            <React.Fragment key={group.id || `${category.value}-${group.value || group.name}`}>
                                                 {category.value === 'barangay' && (
                                                     <tr className="bg-white">
                                                         <th className="px-4 py-2 text-xs font-semibold text-slate-500" colSpan={5} scope="row">
-                                                            {group.name} · {group.people.length}
+                                                            {group.label} · {group.people.length}
                                                         </th>
                                                     </tr>
                                                 )}
@@ -415,11 +628,8 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [],
                                                     <DirectoryEntry
                                                         key={person.id}
                                                         person={person}
+                                                        categories={categories}
                                                         categoryOptions={categoryOptions}
-                                                        barangays={barangays}
-                                                        barangaySubgroups={barangaySubgroups}
-                                                        consulGroups={consulGroups}
-                                                        officialGroups={officialGroups}
                                                     />
                                                 ))}
                                             </React.Fragment>

@@ -7,12 +7,15 @@ import {
     CARD_COUNT,
     compactCardEntries,
     createAllBarangayCaptainsGroup,
+    createAllConsulsGroup,
+    createAllCouncilorsGroup,
+    createAllDeputyMayorsGroup,
     createDirectorySearchEntries,
     fillBlankCardEntries,
     formatDirectoryGroupNames,
     formatDirectoryGroupSources,
-    isPriorityName,
     makeCardEntries,
+    placeCardEntry,
     removeCardEntry,
     searchDirectoryEntries,
     shuffleCardEntries,
@@ -128,7 +131,6 @@ export default function ChristmasCardGenerator({ directory = [] }) {
     const [activeDirectorySearchIndex, setActiveDirectorySearchIndex] = useState(null);
     const recipientInputs = useRef([]);
     const printRecipientInputs = useRef([]);
-    const packedPriorityNames = useRef(new Set());
     const pendingNameDeletions = useRef(new Set());
 
     useEffect(() => {
@@ -189,16 +191,21 @@ export default function ChristmasCardGenerator({ directory = [] }) {
     );
     const directoryGroups = useMemo(() => {
         const groups = directory.flatMap((category) => category.groups
-            .filter((group) => group.availableForCards !== false)
+            .filter((group) => group.availableForCards !== false && group.names.length > 0)
             .map((group) => ({
                 ...group,
                 category: category.value,
                 categoryLabel: category.label,
-                id: `${category.value}::${group.name}`,
+                id: `${category.value}::${group.value || group.name}`,
             })));
-        const allCaptainsGroup = createAllBarangayCaptainsGroup(directory);
+        const specialGroups = [
+            createAllBarangayCaptainsGroup(directory),
+            createAllDeputyMayorsGroup(directory),
+            createAllCouncilorsGroup(directory),
+            createAllConsulsGroup(directory),
+        ].filter(Boolean);
 
-        return allCaptainsGroup ? [allCaptainsGroup, ...groups] : groups;
+        return [...specialGroups, ...groups];
     }, [directory]);
     const directorySearchEntries = useMemo(
         () => createDirectorySearchEntries(directory),
@@ -243,7 +250,6 @@ export default function ChristmasCardGenerator({ directory = [] }) {
             setColumnIndex(0);
             setHasHeaderRow(true);
             setFileName(file.name);
-            packedPriorityNames.current.clear();
             pendingNameDeletions.current.clear();
             const source = excelSourceLabel(
                 file.name,
@@ -277,21 +283,7 @@ export default function ChristmasCardGenerator({ directory = [] }) {
 
     const placeEntry = (index, entry) => {
         pendingNameDeletions.current.delete(index);
-        if (!isPriorityName(entry.name) || index % CARD_COUNT === 0) {
-            setEntries((current) => current.map((currentEntry, entryIndex) => entryIndex === index
-                ? entry
-                : currentEntry));
-            return;
-        }
-
-        setEntries((current) => {
-            const next = [...current];
-            const newPageStart = next.length;
-            next[index] = { name: '', source: '' };
-            next.push(...createEmptyEntries(CARD_COUNT));
-            next[newPageStart] = entry;
-            return next;
-        });
+        setEntries((current) => placeCardEntry(current, index, entry));
     };
 
     const placeImportedName = (index, value) => {
@@ -305,42 +297,24 @@ export default function ChristmasCardGenerator({ directory = [] }) {
         });
     };
 
-    const movePriorityNameToPageStart = (index) => {
-        setEntries((current) => {
-            const entry = current[index];
-            if (!isPriorityName(entry.name) || packedPriorityNames.current.has(entry.name) || index % CARD_COUNT === 0) return current;
-
-            const next = [...current];
-            const newPageStart = next.length;
-            next[index] = { name: '', source: '' };
-            next.push(...createEmptyEntries(CARD_COUNT));
-            next[newPageStart] = entry;
-            return next;
-        });
-    };
-
     const handleNameBlur = (index) => {
         if (pendingNameDeletions.current.has(index)) {
             pendingNameDeletions.current.clear();
-            setEntries((current) => compactCardEntries(current, packedPriorityNames.current));
-            return;
+            setEntries((current) => compactCardEntries(current));
         }
-
-        movePriorityNameToPageStart(index);
     };
 
     const removeCardName = (index) => {
         pendingNameDeletions.current.clear();
-        setEntries((current) => removeCardEntry(current, index, packedPriorityNames.current));
+        setEntries((current) => removeCardEntry(current, index));
         setActiveDirectorySearchIndex(null);
     };
 
     const shuffleNames = () => {
-        setEntries(shuffleCardEntries(entries, packedPriorityNames.current));
+        setEntries(shuffleCardEntries(entries));
     };
 
     const fillFromExcel = () => {
-        packedPriorityNames.current.clear();
         pendingNameDeletions.current.clear();
         const source = excelSourceLabel(
             fileName,
@@ -359,7 +333,6 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                 source: recipientSources[index] || '',
             }));
             if (group.fillBlankSlots) {
-                recipients.forEach((entry) => packedPriorityNames.current.add(entry.name));
                 setEntries((current) => fillBlankCardEntries(current, recipients));
                 return;
             }
@@ -373,7 +346,6 @@ export default function ChristmasCardGenerator({ directory = [] }) {
     };
     const addPage = () => setEntries((current) => [...current, ...createEmptyEntries(CARD_COUNT)]);
     const clearNames = () => {
-        packedPriorityNames.current.clear();
         pendingNameDeletions.current.clear();
         setEntries(createEmptyEntries(CARD_COUNT));
         setActiveDirectorySearchIndex(null);
@@ -399,8 +371,16 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                     </div>
                 </div>
                 <div className="christmas-ui fixed bottom-4 right-4 z-50 rounded-2xl border border-blue-100 bg-white/95 px-4 py-3 shadow-xl backdrop-blur sm:bottom-6 sm:right-6" aria-live="polite" aria-atomic="true">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Cards with names</p>
-                    <p className="mt-0.5 text-xl font-extrabold leading-none text-blue-700">{namedCardCount}</p>
+                    <div className="flex items-center gap-4">
+                        <div>
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Cards with names</p>
+                            <p className="mt-0.5 text-xl font-extrabold leading-none text-blue-700">{namedCardCount}</p>
+                        </div>
+                        <div className="border-l border-slate-200 pl-4">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pages</p>
+                            <p className="mt-0.5 text-xl font-extrabold leading-none text-blue-700">{pageCount}</p>
+                        </div>
+                    </div>
                 </div>
 
                 <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
@@ -417,7 +397,7 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                                         <option value="">Select a group…</option>
                                         {directoryGroups.map((group) => (
                                             <option key={group.id} value={group.id}>
-                                                {group.categoryLabel} - {group.name} ({group.names.length})
+                                                    {group.categoryLabel} - {group.label || group.name} ({group.names.length})
                                             </option>
                                         ))}
                                     </select>
@@ -487,7 +467,7 @@ export default function ChristmasCardGenerator({ directory = [] }) {
                     <div className="p-5 border-b border-slate-200/60 flex items-center justify-between gap-3">
                         <div>
                             <h2 className="text-base font-bold text-[#1d1d1f]">Card recipients</h2>
-                            <p className="text-xs text-slate-500 mt-1">{pageCount} page{pageCount === 1 ? '' : 's'} · 9 cards per page. Names containing “PB.” start a new page in card 1.</p>
+                            <p className="text-xs text-slate-500 mt-1">{pageCount} page{pageCount === 1 ? '' : 's'} · 9 cards per page. A directory group starting with a barangay captain begins on a new page; the All Barangay Captains group fills blank cards. Removing a name shifts later recipients forward.</p>
                         </div>
                         <div className="flex flex-wrap gap-2">
                             {nameOptions.length > 0 && <button className="icloud-btn-secondary h-9 px-4 text-xs" type="button" onClick={fillFromExcel}>Fill pages from Excel</button>}
@@ -585,7 +565,7 @@ export default function ChristmasCardGenerator({ directory = [] }) {
 
                 <section className="christmas-ui icloud-card p-5">
                     <h2 className="text-base font-bold text-[#1d1d1f]">Print preview</h2>
-                    <p className="text-xs text-slate-500 mt-1 mb-4">The printed page is A4 landscape. In print settings, use landscape orientation and 100% scale if available.</p>
+                    <p className="text-xs text-slate-500 mt-1 mb-4">For best results, choose Glossy/Photo Paper and High or Best quality (not Draft) in your printer properties. Use A4 landscape at 100% scale. Paper type and print quality are controlled by your printer settings.</p>
                 </section>
 
                 <div className="christmas-preview-pages space-y-5">

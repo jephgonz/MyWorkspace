@@ -48,82 +48,99 @@ final class ChristmasCardDirectory
         'Matina Crossing', 'Matina Pangi', 'Talomo Proper',
     ];
 
-    public static function categoriesWithGroups(Collection $people): array
-    {
+    public static function categoriesWithGroups(
+        Collection $people,
+        Collection $categories,
+        Collection $groups,
+        Collection $subgroups,
+    ): array {
         $peopleByCategory = $people->groupBy('category');
-        $categories = [];
+        $groupsByCategory = $groups->groupBy('category_value');
+        $subgroupsByCategory = $subgroups->groupBy('category_value');
 
-        foreach (self::CATEGORIES as $category) {
-            $categoryPeople = $peopleByCategory
-                ->get($category['value'], collect())
-                ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
-                ->values();
-
-            if (in_array($category['value'], ['barangay', 'officials', 'consuls'], true)) {
-                $groups = $categoryPeople
-                    ->groupBy(static function (object $person) use ($category): string {
-                        if ($category['value'] === 'officials' && ! in_array($person->group_name, self::OFFICIAL_GROUPS, true)) {
-                            return '__unassigned__';
-                        }
-                        if ($category['value'] === 'consuls' && ! in_array($person->group_name, self::CONSUL_GROUPS, true)) {
-                            return '__unassigned__';
-                        }
-
-                        return $person->group_name;
-                    })
-                    ->map(static function (Collection $members, string $groupName) use ($category): array {
-                        if ($category['value'] === 'barangay') {
-                            $members = $members->sort(static function (object $first, object $second): int {
-                                $firstPosition = array_search($first->subgroup, self::BARANGAY_SUBGROUPS, true);
-                                $secondPosition = array_search($second->subgroup, self::BARANGAY_SUBGROUPS, true);
-                                $firstPosition = $firstPosition === false ? count(self::BARANGAY_SUBGROUPS) : $firstPosition;
-                                $secondPosition = $secondPosition === false ? count(self::BARANGAY_SUBGROUPS) : $secondPosition;
+        return $categories
+            ->sortBy('sort_order')
+            ->map(static function (object $category) use ($peopleByCategory, $groupsByCategory, $subgroupsByCategory): array {
+                $categoryPeople = $peopleByCategory->get($category->value, collect());
+                $categoryGroups = $groupsByCategory->get($category->value, collect());
+                $categorySubgroups = $subgroupsByCategory->get($category->value, collect())->sortBy('sort_order')->values();
+                $subgroupOrder = $categorySubgroups->pluck('name')->all();
+                $groups = $categoryGroups
+                    ->sortBy('sort_order')
+                    ->map(static function (object $group) use ($category, $categoryPeople, $subgroupOrder, $categorySubgroups): array {
+                        $members = $categoryPeople->where('group_name', $group->name);
+                        if ($category->value === 'barangay') {
+                            $members = $members->sort(static function (object $first, object $second) use ($subgroupOrder): int {
+                                $firstPosition = array_search($first->subgroup, $subgroupOrder, true);
+                                $secondPosition = array_search($second->subgroup, $subgroupOrder, true);
+                                $firstPosition = $firstPosition === false ? count($subgroupOrder) : $firstPosition;
+                                $secondPosition = $secondPosition === false ? count($subgroupOrder) : $secondPosition;
 
                                 return ($firstPosition <=> $secondPosition) ?: strnatcasecmp($first->name, $second->name);
                             });
+                        } else {
+                            $members = $members->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE);
                         }
 
                         $members = $members->values();
-                        $isUnassigned = $groupName === '__unassigned__';
+                        $members = $members->map(static function (object $person) use ($group, $categorySubgroups): array {
+                            $subgroup = $categorySubgroups->firstWhere('name', $person->subgroup);
 
-                        $group = [
-                            'name' => $isUnassigned ? 'Needs group assignment' : $groupName,
+                            return array_merge((array) $person, [
+                                'group_label' => $group->label,
+                                'subgroup_label' => $subgroup->label ?? $person->subgroup,
+                            ]);
+                        });
+                        $availableForCards = (bool) $group->available_for_cards;
+
+                        return [
+                            'id' => $group->id,
+                            'name' => $availableForCards ? $group->label : 'Needs group assignment',
+                            'value' => $group->name,
+                            'label' => $group->label,
+                            'availableForCards' => $availableForCards,
                             'people' => $members->all(),
                             'names' => $members->pluck('name')->all(),
                         ];
-                        if ($isUnassigned) {
-                            $group['availableForCards'] = false;
-                        }
-
-                        return $group;
                     })
-                    ->sortBy(static function (array $group) use ($category): int|string {
-                        if ($category['value'] === 'officials') {
-                            $position = array_search($group['name'], self::OFFICIAL_GROUPS, true);
+                    ->values();
 
-                            return $position === false ? count(self::OFFICIAL_GROUPS) : $position;
-                        }
-                        if ($category['value'] === 'consuls') {
-                            $position = array_search($group['name'], self::CONSUL_GROUPS, true);
+                $configuredNames = $categoryGroups->pluck('name')->all();
+                foreach ($categoryPeople->groupBy('group_name') as $groupName => $members) {
+                    $groupName = (string) $groupName;
+                    if (in_array($groupName, $configuredNames, true)) {
+                        continue;
+                    }
 
-                            return $position === false ? count(self::CONSUL_GROUPS) : $position;
-                        }
+                    $members = $members->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+                    $isUnassigned = match ($category->value) {
+                        'officials' => ! in_array($groupName, self::OFFICIAL_GROUPS, true),
+                        'consuls' => ! in_array($groupName, self::CONSUL_GROUPS, true),
+                        default => false,
+                    };
+                    $groups->push([
+                        'id' => null,
+                        'name' => $isUnassigned ? 'Needs group assignment' : $groupName,
+                        'value' => $groupName,
+                        'label' => $groupName,
+                        'availableForCards' => ! $isUnassigned,
+                        'people' => $members->all(),
+                        'names' => $members->pluck('name')->all(),
+                    ]);
+                }
 
-                        return $group['name'];
-                    }, SORT_NATURAL | SORT_FLAG_CASE)
-                    ->values()
-                    ->all();
-            } else {
-                $groups = $categoryPeople->isEmpty() ? [] : [[
-                    'name' => $category['label'],
-                    'people' => $categoryPeople->all(),
-                    'names' => $categoryPeople->pluck('name')->all(),
-                ]];
-            }
-
-            $categories[] = [...$category, 'groups' => $groups];
-        }
-
-        return $categories;
+                return [
+                    'value' => $category->value,
+                    'label' => $category->label,
+                    'groups' => $groups->all(),
+                    'subgroups' => $categorySubgroups->map(static fn (object $subgroup): array => [
+                        'id' => $subgroup->id,
+                        'name' => $subgroup->name,
+                        'label' => $subgroup->label,
+                    ])->all(),
+                ];
+            })
+            ->values()
+            ->all();
     }
 }

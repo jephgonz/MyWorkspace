@@ -47,13 +47,60 @@ export function createAllBarangayCaptainsGroup(directory) {
     };
 }
 
+function createAggregateDirectoryGroup(directory, categoryValue, groupNames, name) {
+    const category = directory.find((item) => item.value === categoryValue);
+    if (!category) return null;
+
+    const people = category.groups
+        .filter((group) => group.availableForCards !== false
+            && (!groupNames || groupNames.includes(group.value || group.name)))
+        .flatMap((group) => (group.people || []).map((person) => ({
+            ...person,
+            group_name: person.group_name || group.value || group.name,
+            group_label: person.group_label || group.label || group.name,
+        })));
+    if (people.length === 0) return null;
+
+    return {
+        id: `${categoryValue}::all-${name.toLocaleLowerCase().replaceAll(' ', '-')}`,
+        category: categoryValue,
+        categoryLabel: category.label,
+        name,
+        label: name,
+        value: name,
+        aggregate: true,
+        people,
+        names: people.map((person) => person.name),
+    };
+}
+
+export function createAllDeputyMayorsGroup(directory) {
+    return createAggregateDirectoryGroup(directory, 'deputy_mayors', null, 'All Deputy Mayors');
+}
+
+export function createAllCouncilorsGroup(directory) {
+    return createAggregateDirectoryGroup(directory, 'officials', COUN_PREFIX_GROUPS, 'All Councilors');
+}
+
+export function createAllConsulsGroup(directory) {
+    return createAggregateDirectoryGroup(directory, 'consuls', null, 'All Consuls');
+}
+
 export function formatDirectoryGroupNames(group) {
+    if (group.aggregate) {
+        return group.people.map((person) => formatDirectoryPersonName(
+            group.category,
+            person.group_name || group.value || group.name,
+            person,
+        ));
+    }
+
     if (group.category === 'barangay') {
-        return group.people.map((person) => formatDirectoryPersonName('barangay', group.name, person));
+        return group.people.map((person) => formatDirectoryPersonName('barangay', group.value || group.name, person));
     }
 
     if (group.category === 'officials' || group.category === 'consuls') {
-        return group.names.map((name) => formatDirectoryPersonName(group.category, group.name, { name }));
+        return group.names.map((name) => formatDirectoryPersonName(group.category, group.value || group.name, { name }));
     }
 
     return group.names;
@@ -61,25 +108,43 @@ export function formatDirectoryGroupNames(group) {
 
 function directoryPersonSource(categoryLabel, category, groupName, person) {
     if (category === 'barangay') {
-        return [categoryLabel, person.group_name || groupName, person.subgroup].filter(Boolean).join(' · ');
+        return [
+            categoryLabel,
+            person.group_label || person.group_name || groupName,
+            person.subgroup_label || person.subgroup,
+        ].filter(Boolean).join(' · ');
     }
 
-    return [categoryLabel, ['officials', 'consuls'].includes(category) ? groupName : '']
-        .filter(Boolean)
-        .join(' · ');
+    const label = person.group_label || groupName;
+    return [
+        categoryLabel,
+        label !== categoryLabel ? label : '',
+        person.subgroup_label || person.subgroup,
+    ].filter(Boolean).join(' · ');
 }
 
 export function formatDirectoryGroupSources(group) {
-    if (group.category === 'barangay') {
+    if (group.aggregate) {
         return group.people.map((person) => directoryPersonSource(
             group.categoryLabel,
             group.category,
-            group.name,
+            person.group_name || group.value || group.name,
             person,
         ));
     }
 
-    const source = directoryPersonSource(group.categoryLabel, group.category, group.name, {});
+    if (group.category === 'barangay') {
+        return group.people.map((person) => directoryPersonSource(
+            group.categoryLabel,
+            group.category,
+            group.label || group.name,
+            person,
+        ));
+    }
+
+    const source = directoryPersonSource(group.categoryLabel, group.category, group.label || group.name, {
+        group_label: group.label,
+    });
     return group.names.map(() => source);
 }
 
@@ -87,13 +152,14 @@ export function createDirectorySearchEntries(directory) {
     return directory.flatMap((category) => category.groups
         .filter((group) => group.availableForCards !== false)
         .flatMap((group) => (group.people || []).map((person) => {
-            const groupName = person.group_name || group.name;
+            const groupName = person.group_name || group.value || group.name;
+            const groupLabel = person.group_label || group.label || groupName;
             return {
                 id: `${category.value}::${person.id || `${groupName}::${person.name}`}`,
-                name: formatDirectoryPersonName(category.value, group.name, person),
+                name: formatDirectoryPersonName(category.value, group.value || group.name, person),
                 displayName: person.name,
                 source: directoryPersonSource(category.label, category.value, groupName, person),
-                searchText: `${person.name} ${category.label} ${groupName} ${person.subgroup || ''}`.toLocaleLowerCase(),
+                searchText: `${person.name} ${category.label} ${groupName} ${groupLabel} ${person.subgroup_label || person.subgroup || ''}`.toLocaleLowerCase(),
             };
         })));
 }
@@ -111,12 +177,11 @@ export function searchDirectoryEntries(entries, query) {
         .slice(0, 8);
 }
 
-export function makeCardEntries(entries, packedPriorityNames = new Set()) {
+export function makeCardEntries(entries) {
     const pages = [];
     let page = [];
     entries.forEach((entry) => {
-        const startsNewPage = isPriorityName(entry.name) && !packedPriorityNames.has(entry.name);
-        if (page.length > 0 && (page.length === CARD_COUNT || startsNewPage)) {
+        if (page.length === CARD_COUNT) {
             pages.push(page);
             page = [];
         }
@@ -130,7 +195,7 @@ export function makeCardEntries(entries, packedPriorityNames = new Set()) {
     ]);
 }
 
-export function appendCardEntries(current, recipients, packedPriorityNames = new Set()) {
+export function appendCardEntries(current, recipients) {
     const lastNamedIndex = current.reduce(
         (lastIndex, entry, index) => entry.name.trim() ? index : lastIndex,
         -1,
@@ -138,10 +203,11 @@ export function appendCardEntries(current, recipients, packedPriorityNames = new
     const next = current.slice(0, lastNamedIndex + 1);
     let targetIndex = next.length;
 
+    if (recipients.length > 0 && isPriorityName(recipients[0].name) && targetIndex % CARD_COUNT !== 0) {
+        targetIndex += CARD_COUNT - (targetIndex % CARD_COUNT);
+    }
+
     recipients.forEach((entry) => {
-        if (isPriorityName(entry.name) && !packedPriorityNames.has(entry.name) && targetIndex % CARD_COUNT !== 0) {
-            targetIndex += CARD_COUNT - (targetIndex % CARD_COUNT);
-        }
         next[targetIndex] = { name: entry.name, source: entry.source || '' };
         targetIndex += 1;
     });
@@ -166,11 +232,22 @@ export function fillBlankCardEntries(current, recipients) {
     return Array.from({ length: pageLength }, (_, index) => next[index] || { name: '', source: '' });
 }
 
-export function compactCardEntries(entries, packedPriorityNames = new Set()) {
-    return makeCardEntries(entries.filter((entry) => entry.name.trim()), packedPriorityNames);
+export function placeCardEntry(current, index, entry) {
+    return current.map((currentEntry, entryIndex) => entryIndex === index
+        ? { name: entry.name, source: entry.source || '' }
+        : currentEntry);
 }
 
-export function shuffleCardEntries(entries, packedPriorityNames = new Set(), random = Math.random) {
+export function compactCardEntries(entries) {
+    const names = entries
+        .filter((entry) => entry.name.trim())
+        .map((entry) => ({ ...entry }));
+    const pageLength = Math.max(CARD_COUNT, Math.ceil(names.length / CARD_COUNT) * CARD_COUNT);
+
+    return Array.from({ length: pageLength }, (_, index) => names[index] || { name: '', source: '' });
+}
+
+export function shuffleCardEntries(entries, random = Math.random) {
     const shuffled = entries
         .filter((entry) => entry.name.trim())
         .map((entry) => ({ ...entry }));
@@ -180,18 +257,15 @@ export function shuffleCardEntries(entries, packedPriorityNames = new Set(), ran
         [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
     }
 
-    return makeCardEntries(shuffled, packedPriorityNames);
+    return makeCardEntries(shuffled);
 }
 
-export function removeCardEntry(entries, index, packedPriorityNames = new Set()) {
-    return compactCardEntries(
-        entries.filter((entry, entryIndex) => entryIndex !== index),
-        packedPriorityNames,
-    );
+export function removeCardEntry(entries, index) {
+    return compactCardEntries(entries.filter((entry, entryIndex) => entryIndex !== index));
 }
 
-export function makeCardNames(values, packedPriorityNames = new Set()) {
-    return makeCardEntries(values.map((name) => ({ name, source: '' })), packedPriorityNames)
+export function makeCardNames(values) {
+    return makeCardEntries(values.map((name) => ({ name, source: '' })))
         .map((entry) => entry.name);
 }
 
@@ -209,9 +283,8 @@ export function fillBlankCardSlots(current, recipients) {
     ).map((entry) => entry.name);
 }
 
-export function compactCardNames(values, packedPriorityNames = new Set()) {
+export function compactCardNames(values) {
     return compactCardEntries(
         values.map((name) => ({ name, source: '' })),
-        packedPriorityNames,
     ).map((entry) => entry.name);
 }
