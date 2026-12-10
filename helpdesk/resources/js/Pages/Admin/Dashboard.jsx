@@ -90,7 +90,7 @@ const tools = [
     },
     {
         key: 'christmas-card',
-        label: 'Christmas Card Generator',
+        label: 'Christmas Cards 2026',
         icon: (
             <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 3v3M5.64 5.64l2.12 2.12M3 12h3M5.64 18.36l2.12-2.12M12 18v3M16.24 16.24l2.12 2.12M18 12h3M16.24 7.76l2.12-2.12" />

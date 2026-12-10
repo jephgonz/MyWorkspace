@@ -59,6 +59,23 @@ class ChristmasCardDirectoryTest extends TestCase
             $table->timestamps();
             $table->unique(['category_value', 'name']);
         });
+        Schema::create('helpdesk_christmas_card_abbreviation_rules', function ($table): void {
+            $table->id();
+            $table->string('category_value', 30);
+            $table->string('group_name', 100)->nullable();
+            $table->string('subgroup_name', 100)->nullable();
+            $table->string('abbreviation', 30);
+            $table->string('scope_key', 64)->unique();
+            $table->timestamps();
+        });
+        Schema::create('helpdesk_christmas_card_group_label_rules', function ($table): void {
+            $table->id();
+            $table->string('category_value', 30);
+            $table->string('group_name', 100)->nullable();
+            $table->string('prefix', 60);
+            $table->string('scope_key', 64)->unique();
+            $table->timestamps();
+        });
 
         $timestamp = now();
         foreach (ChristmasCardDirectory::CATEGORIES as $index => $category) {
@@ -101,6 +118,8 @@ class ChristmasCardDirectoryTest extends TestCase
 
     protected function tearDown(): void
     {
+        Schema::dropIfExists('helpdesk_christmas_card_group_label_rules');
+        Schema::dropIfExists('helpdesk_christmas_card_abbreviation_rules');
         Schema::dropIfExists('helpdesk_christmas_card_subgroups');
         Schema::dropIfExists('helpdesk_christmas_card_groups');
         Schema::dropIfExists('helpdesk_christmas_card_categories');
@@ -532,6 +551,171 @@ class ChristmasCardDirectoryTest extends TestCase
         $this->assertDatabaseMissing('helpdesk_christmas_card_categories', ['value' => 'volunteer_teams']);
         $this->assertDatabaseMissing('helpdesk_christmas_card_groups', ['id' => $group->id]);
         $this->assertDatabaseMissing('helpdesk_christmas_card_subgroups', ['id' => $subgroup->id]);
+    }
+
+    public function test_category_changes_save_category_group_and_subgroup_labels_together(): void
+    {
+        $session = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
+        $firstGroup = DB::table('helpdesk_christmas_card_groups')
+            ->where('category_value', 'others')
+            ->first();
+        $secondGroupId = DB::table('helpdesk_christmas_card_groups')->insertGetId([
+            'category_value' => 'others',
+            'name' => 'Neighbors',
+            'label' => 'Neighbors',
+            'sort_order' => 2,
+            'available_for_cards' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $subgroupId = DB::table('helpdesk_christmas_card_subgroups')->insertGetId([
+            'category_value' => 'others',
+            'name' => 'Community',
+            'label' => 'Community',
+            'sort_order' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory/categories/others/save-all', [
+                'label' => 'Community People',
+                'groups' => [
+                    ['id' => $firstGroup->id, 'label' => 'Same label'],
+                    ['id' => $secondGroupId, 'label' => 'Same label'],
+                ],
+                'subgroups' => [['id' => $subgroupId, 'label' => 'Community team']],
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasErrors('groups.1.label');
+
+        $this->assertDatabaseHas('helpdesk_christmas_card_categories', ['value' => 'others', 'label' => 'Others']);
+        $this->assertDatabaseHas('helpdesk_christmas_card_groups', ['id' => $firstGroup->id, 'label' => 'Others']);
+
+        $this->withSession($session)
+            ->from('/admin/people-directory')
+            ->post('/admin/people-directory/categories/others/save-all', [
+                'label' => 'Community People',
+                'groups' => [
+                    ['id' => $firstGroup->id, 'label' => 'General community'],
+                    ['id' => $secondGroupId, 'label' => 'Neighborhood group'],
+                ],
+                'subgroups' => [['id' => $subgroupId, 'label' => 'Community team']],
+            ])
+            ->assertRedirect('/admin/people-directory')
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('helpdesk_christmas_card_categories', ['value' => 'others', 'label' => 'Community People']);
+        $this->assertDatabaseHas('helpdesk_christmas_card_groups', ['id' => $firstGroup->id, 'label' => 'General community']);
+        $this->assertDatabaseHas('helpdesk_christmas_card_groups', ['id' => $secondGroupId, 'label' => 'Neighborhood group']);
+        $this->assertDatabaseHas('helpdesk_christmas_card_subgroups', ['id' => $subgroupId, 'label' => 'Community team']);
+    }
+
+    public function test_card_abbreviation_rules_can_be_created_updated_and_deleted(): void
+    {
+        $session = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
+        $payload = [
+            'category_value' => 'barangay',
+            'group_name' => null,
+            'subgroup_name' => 'Barangay Captain',
+            'abbreviation' => 'Captain.',
+        ];
+
+        $this->withSession($session)
+            ->from('/admin/tools/christmas-card')
+            ->post('/admin/tools/christmas-card/abbreviations', $payload)
+            ->assertRedirect('/admin/tools/christmas-card')
+            ->assertSessionHasNoErrors();
+        $rule = DB::table('helpdesk_christmas_card_abbreviation_rules')->first();
+        $this->assertNotNull($rule);
+
+        $this->withSession($session)
+            ->get('/admin/tools/christmas-card')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('abbreviationRules.0.categoryValue', 'barangay')
+                ->where('abbreviationRules.0.subgroupName', 'Barangay Captain')
+                ->where('abbreviationRules.0.abbreviation', 'Captain.'));
+
+        $this->withSession($session)
+            ->from('/admin/tools/christmas-card')
+            ->post('/admin/tools/christmas-card/abbreviations', $payload)
+            ->assertRedirect('/admin/tools/christmas-card')
+            ->assertSessionHasErrors('scope');
+
+        $this->withSession($session)
+            ->from('/admin/tools/christmas-card')
+            ->post("/admin/tools/christmas-card/abbreviations/{$rule->id}", [
+                ...$payload,
+                'group_name' => '1-A',
+                'abbreviation' => 'PB.',
+            ])
+            ->assertRedirect('/admin/tools/christmas-card')
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('helpdesk_christmas_card_abbreviation_rules', [
+            'id' => $rule->id,
+            'group_name' => '1-A',
+            'abbreviation' => 'PB.',
+        ]);
+
+        $this->withSession($session)
+            ->from('/admin/tools/christmas-card')
+            ->post("/admin/tools/christmas-card/abbreviations/{$rule->id}/delete")
+            ->assertRedirect('/admin/tools/christmas-card')
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('helpdesk_christmas_card_abbreviation_rules', ['id' => $rule->id]);
+    }
+
+    public function test_card_group_label_rules_can_be_created_updated_and_deleted(): void
+    {
+        $session = ['user' => ['id' => 1, 'name' => 'Admin', 'role' => 'admin']];
+        $payload = [
+            'category_value' => 'officials',
+            'group_name' => null,
+            'prefix' => 'Deputy Mayor -',
+        ];
+
+        $this->withSession($session)
+            ->from('/admin/tools/christmas-card')
+            ->post('/admin/tools/christmas-card/group-label-rules', $payload)
+            ->assertRedirect('/admin/tools/christmas-card')
+            ->assertSessionHasNoErrors();
+        $rule = DB::table('helpdesk_christmas_card_group_label_rules')->first();
+        $this->assertNotNull($rule);
+
+        $this->withSession($session)
+            ->get('/admin/tools/christmas-card')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('groupLabelRules.0.categoryValue', 'officials')
+                ->where('groupLabelRules.0.prefix', 'Deputy Mayor -'));
+
+        $this->withSession($session)
+            ->from('/admin/tools/christmas-card')
+            ->post('/admin/tools/christmas-card/group-label-rules', $payload)
+            ->assertRedirect('/admin/tools/christmas-card')
+            ->assertSessionHasErrors('scope');
+
+        $this->withSession($session)
+            ->from('/admin/tools/christmas-card')
+            ->post("/admin/tools/christmas-card/group-label-rules/{$rule->id}", [
+                ...$payload,
+                'group_name' => '1st District',
+                'prefix' => 'Councilor -',
+            ])
+            ->assertRedirect('/admin/tools/christmas-card')
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('helpdesk_christmas_card_group_label_rules', [
+            'id' => $rule->id,
+            'group_name' => '1st District',
+            'prefix' => 'Councilor -',
+        ]);
+
+        $this->withSession($session)
+            ->from('/admin/tools/christmas-card')
+            ->post("/admin/tools/christmas-card/group-label-rules/{$rule->id}/delete")
+            ->assertRedirect('/admin/tools/christmas-card')
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('helpdesk_christmas_card_group_label_rules', ['id' => $rule->id]);
     }
 
 }

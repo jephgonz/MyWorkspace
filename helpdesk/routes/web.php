@@ -3,7 +3,9 @@
 use App\Http\Controllers\TaskTrackerController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BrowserNotificationController;
+use App\Http\Controllers\ChristmasCardAbbreviationController;
 use App\Http\Controllers\ChristmasCardController;
+use App\Http\Controllers\ChristmasCardGroupLabelRuleController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DatabaseController;
 use App\Http\Controllers\IdGeneratorController;
@@ -51,6 +53,7 @@ Route::middleware('admin')->prefix('admin')->name('admin.')->group(function (): 
     Route::post('/people-directory', [PeopleDirectoryController::class, 'store'])->name('people-directory.store');
     Route::post('/people-directory/categories', [PeopleDirectoryController::class, 'storeCategory'])->name('people-directory.categories.store');
     Route::post('/people-directory/categories/{category}', [PeopleDirectoryController::class, 'updateCategory'])->name('people-directory.categories.update');
+    Route::post('/people-directory/categories/{category}/save-all', [PeopleDirectoryController::class, 'saveCategoryChanges'])->name('people-directory.categories.save-all');
     Route::post('/people-directory/categories/{category}/delete', [PeopleDirectoryController::class, 'destroyCategory'])->name('people-directory.categories.destroy');
     Route::post('/people-directory/categories/{category}/groups', [PeopleDirectoryController::class, 'storeGroup'])->name('people-directory.groups.store');
     Route::post('/people-directory/groups/{group}', [PeopleDirectoryController::class, 'updateGroup'])->name('people-directory.groups.update');
@@ -62,6 +65,12 @@ Route::middleware('admin')->prefix('admin')->name('admin.')->group(function (): 
     Route::post('/people-directory/{person}/delete', [PeopleDirectoryController::class, 'destroy'])->name('people-directory.destroy');
     Route::get('/tools/id-generator', [IdGeneratorController::class, 'index'])->name('tools.id-generator');
     Route::get('/tools/christmas-card', [ChristmasCardController::class, 'index'])->name('tools.christmas-card');
+    Route::post('/tools/christmas-card/abbreviations', [ChristmasCardAbbreviationController::class, 'store'])->name('tools.christmas-card.abbreviations.store');
+    Route::post('/tools/christmas-card/abbreviations/{rule}', [ChristmasCardAbbreviationController::class, 'update'])->name('tools.christmas-card.abbreviations.update');
+    Route::post('/tools/christmas-card/abbreviations/{rule}/delete', [ChristmasCardAbbreviationController::class, 'destroy'])->name('tools.christmas-card.abbreviations.destroy');
+    Route::post('/tools/christmas-card/group-label-rules', [ChristmasCardGroupLabelRuleController::class, 'store'])->name('tools.christmas-card.group-label-rules.store');
+    Route::post('/tools/christmas-card/group-label-rules/{rule}', [ChristmasCardGroupLabelRuleController::class, 'update'])->name('tools.christmas-card.group-label-rules.update');
+    Route::post('/tools/christmas-card/group-label-rules/{rule}/delete', [ChristmasCardGroupLabelRuleController::class, 'destroy'])->name('tools.christmas-card.group-label-rules.destroy');
     Route::post('/tools/id-generator', [IdGeneratorController::class, 'generate'])->name('tools.id-generator.generate');
     Route::get('/tools/id-generator/preview/{file}', [IdGeneratorController::class, 'preview'])->name('tools.id-generator.preview');
     Route::get('/tools/id-generator/download/{file}', [IdGeneratorController::class, 'download'])->name('tools.id-generator.download');

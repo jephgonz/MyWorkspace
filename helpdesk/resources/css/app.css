@@ -533,6 +533,36 @@ table tbody tr:hover {
     outline-offset: 1px;
 }
 
+.christmas-recipient-position {
+    position: absolute;
+    z-index: 2;
+    width: 17.4%;
+    height: 2%;
+    overflow: hidden;
+    color: #242424;
+    font-family: "Arial Narrow", Arial, sans-serif;
+    font-size: clamp(7px, 0.9vw, 10px);
+    font-weight: 500;
+    line-height: 1;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+@media (min-width: 640px) {
+    .christmas-recipient-editor-grid {
+        grid-auto-flow: column;
+        grid-template-rows: repeat(5, auto);
+    }
+}
+
+@media (min-width: 1280px) {
+    .christmas-recipient-editor-grid {
+        grid-template-rows: repeat(3, auto);
+    }
+}
+
 @page christmas-card-sheet {
     size: A4 landscape;
     margin: 0;
@@ -588,6 +618,8 @@ table tbody tr:hover {
     body.christmas-card-print-mode .christmas-print-sheet--document:last-child {
         break-after: auto !important;
         page-break-after: auto !important;
+        transform: rotate(180deg);
+        transform-origin: center;
     }
 
     body.christmas-card-print-mode .christmas-recipient-name {
@@ -597,7 +629,19 @@ table tbody tr:hover {
         color: #242424 !important;
         font-size: 6.2mm;
     }
+
+    body.christmas-card-print-mode .christmas-recipient-position {
+        color: #242424 !important;
+        font-size: 3.2mm;
+    }
 }
+
+    .christmas-card-page .abbreviation-rule-select {
+        box-sizing: border-box;
+        line-height: 1.25;
+        padding-top: 4px;
+        padding-bottom: 4px;
+    }
 
     .people-directory-page .icloud-input,
     .people-directory-page .icloud-select {

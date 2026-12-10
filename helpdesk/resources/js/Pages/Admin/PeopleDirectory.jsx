@@ -36,58 +36,75 @@ function SubgroupField({ subgroup, setSubgroup, subgroups, formId, disabled = fa
     );
 }
 
-function TaxonomyItemEditor({ item, kind }) {
-    const form = useForm({ label: item.label });
+function mergeTaxonomyItems(draftItems, savedItems) {
+    const draftsById = new Map(draftItems.map((item) => [item.id, item]));
+
+    return savedItems
+        .filter((item) => item.id)
+        .map((item) => ({ ...item, ...(draftsById.get(item.id) || {}) }));
+}
+
+function TaxonomyItemEditor({ item, kind, value, onChange, formId, error, onDeleted }) {
     const deleteForm = useForm({});
     const endpoint = kind === 'group'
-        ? `/admin/people-directory/groups/${item.id}`
-        : `/admin/people-directory/subgroups/${item.id}`;
-    const deleteEndpoint = `${endpoint}/delete`;
+        ? `/admin/people-directory/groups/${item.id}/delete`
+        : `/admin/people-directory/subgroups/${item.id}/delete`;
     const label = kind === 'group' ? 'group' : 'subgroup';
 
     return (
-        <form
-            className="flex flex-wrap items-start gap-2"
-            onSubmit={(event) => {
-                event.preventDefault();
-                form.post(appUrl(endpoint), { preserveScroll: true });
-            }}
-        >
+        <div className="flex flex-wrap items-start gap-2">
             <div className="min-w-[180px] flex-1">
                 <input
                     className="icloud-input h-9 text-sm"
-                    value={form.data.label}
-                    onChange={(event) => form.setData('label', event.target.value)}
+                    form={formId}
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
                     maxLength={100}
                     aria-label={`${label} name`}
                     required
                 />
-                {form.errors.label && <p className="mt-1 text-xs text-rose-600" role="alert">{form.errors.label}</p>}
-                {form.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{form.errors.form}</p>}
+                {error && <p className="mt-1 text-xs text-rose-600" role="alert">{error}</p>}
                 {deleteForm.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{deleteForm.errors.form}</p>}
             </div>
-            <button className="icloud-btn-secondary h-9 px-3 text-xs" type="submit" disabled={form.processing}>Save</button>
             <button
                 className="h-9 px-2 text-xs font-semibold text-rose-600 hover:text-rose-800 disabled:opacity-50"
                 type="button"
                 disabled={deleteForm.processing}
                 onClick={() => {
                     if (window.confirm(`Delete this ${label}? It can only be deleted when no people use it.`)) {
-                        deleteForm.post(appUrl(deleteEndpoint), { preserveScroll: true });
+                        deleteForm.post(appUrl(endpoint), {
+                            preserveScroll: true,
+                            onSuccess: onDeleted,
+                        });
                     }
                 }}
             >
                 Delete
             </button>
-        </form>
+        </div>
     );
 }
 
 function TaxonomyCategoryEditor({ category }) {
-    const categoryForm = useForm({ label: category.label });
+    const saveFormId = `save-category-${category.value}`;
+    const categoryForm = useForm({
+        label: category.label,
+        groups: category.groups.filter((group) => group.id).map(({ id, label }) => ({ id, label })),
+        subgroups: category.subgroups.map(({ id, label }) => ({ id, label })),
+    });
     const deleteCategoryForm = useForm({});
     const groupForm = useForm({ label: '' });
     const subgroupForm = useForm({ label: '' });
+    const syncTaxonomyItems = (page) => {
+        const savedCategory = page.props.categories?.find((item) => item.value === category.value);
+        if (!savedCategory) return;
+
+        categoryForm.setData({
+            ...categoryForm.data,
+            groups: mergeTaxonomyItems(categoryForm.data.groups, savedCategory.groups),
+            subgroups: mergeTaxonomyItems(categoryForm.data.subgroups, savedCategory.subgroups),
+        });
+    };
 
     return (
         <details className="rounded-xl border border-slate-200/70 bg-white">
@@ -100,16 +117,11 @@ function TaxonomyCategoryEditor({ category }) {
             <div className="space-y-5 border-t border-slate-200/70 p-4">
                 <div>
                     <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">Category</p>
-                    <form
-                        className="flex flex-wrap items-start gap-2"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            categoryForm.post(appUrl(`/admin/people-directory/categories/${category.value}`), { preserveScroll: true });
-                        }}
-                    >
+                    <div className="flex flex-wrap items-start gap-2">
                         <div className="min-w-[180px] flex-1">
                             <input
                                 className="icloud-input h-9 text-sm"
+                                form={saveFormId}
                                 value={categoryForm.data.label}
                                 onChange={(event) => categoryForm.setData('label', event.target.value)}
                                 maxLength={100}
@@ -117,10 +129,8 @@ function TaxonomyCategoryEditor({ category }) {
                                 required
                             />
                             {categoryForm.errors.label && <p className="mt-1 text-xs text-rose-600" role="alert">{categoryForm.errors.label}</p>}
-                            {categoryForm.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{categoryForm.errors.form}</p>}
                             {deleteCategoryForm.errors.form && <p className="mt-1 text-xs text-rose-600" role="alert">{deleteCategoryForm.errors.form}</p>}
                         </div>
-                        <button className="icloud-btn-secondary h-9 px-3 text-xs" type="submit" disabled={categoryForm.processing}>Save category</button>
                         <button
                             className="h-9 px-2 text-xs font-semibold text-rose-600 hover:text-rose-800 disabled:opacity-50"
                             type="button"
@@ -133,23 +143,39 @@ function TaxonomyCategoryEditor({ category }) {
                         >
                             Delete category
                         </button>
-                    </form>
+                    </div>
                 </div>
 
                 <div className="space-y-3">
                     <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Groups</h3>
-                    {category.groups.map((group) => group.id ? (
-                        <TaxonomyItemEditor key={group.id} item={group} kind="group" />
-                    ) : (
+                    {categoryForm.data.groups.map((group, index) => (
+                        <TaxonomyItemEditor
+                            key={group.id}
+                            item={group}
+                            kind="group"
+                            value={group.label}
+                            formId={saveFormId}
+                            error={categoryForm.errors[`groups.${index}.label`]}
+                            onChange={(label) => categoryForm.setData('groups', categoryForm.data.groups.map((entry, entryIndex) => (
+                                entryIndex === index ? { ...entry, label } : entry
+                            )))}
+                            onDeleted={(page) => syncTaxonomyItems(page)}
+                        />
+                    ))}
+                    {category.groups.filter((group) => !group.id).map((group) => (
                         <p key={group.name} className="text-xs text-slate-500">{group.label} · needs group setup</p>
                     ))}
+                    {categoryForm.errors.groups && <p className="text-xs text-rose-600" role="alert">{categoryForm.errors.groups}</p>}
                     <form
                         className="flex flex-wrap items-start gap-2"
                         onSubmit={(event) => {
                             event.preventDefault();
                             groupForm.post(appUrl(`/admin/people-directory/categories/${category.value}/groups`), {
                                 preserveScroll: true,
-                                onSuccess: () => groupForm.reset(),
+                                onSuccess: (page) => {
+                                    syncTaxonomyItems(page);
+                                    groupForm.reset();
+                                },
                             });
                         }}
                     >
@@ -172,16 +198,31 @@ function TaxonomyCategoryEditor({ category }) {
 
                 <div className="space-y-3">
                     <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Subgroups</h3>
-                    {category.subgroups.map((subgroup) => (
-                        <TaxonomyItemEditor key={subgroup.id} item={subgroup} kind="subgroup" />
+                    {categoryForm.data.subgroups.map((subgroup, index) => (
+                        <TaxonomyItemEditor
+                            key={subgroup.id}
+                            item={subgroup}
+                            kind="subgroup"
+                            value={subgroup.label}
+                            formId={saveFormId}
+                            error={categoryForm.errors[`subgroups.${index}.label`]}
+                            onChange={(label) => categoryForm.setData('subgroups', categoryForm.data.subgroups.map((entry, entryIndex) => (
+                                entryIndex === index ? { ...entry, label } : entry
+                            )))}
+                            onDeleted={(page) => syncTaxonomyItems(page)}
+                        />
                     ))}
+                    {categoryForm.errors.subgroups && <p className="text-xs text-rose-600" role="alert">{categoryForm.errors.subgroups}</p>}
                     <form
                         className="flex flex-wrap items-start gap-2"
                         onSubmit={(event) => {
                             event.preventDefault();
                             subgroupForm.post(appUrl(`/admin/people-directory/categories/${category.value}/subgroups`), {
                                 preserveScroll: true,
-                                onSuccess: () => subgroupForm.reset(),
+                                onSuccess: (page) => {
+                                    syncTaxonomyItems(page);
+                                    subgroupForm.reset();
+                                },
                             });
                         }}
                     >
@@ -201,6 +242,20 @@ function TaxonomyCategoryEditor({ category }) {
                         <button className="icloud-btn-secondary h-9 px-3 text-xs" type="submit" disabled={subgroupForm.processing}>Add subgroup</button>
                     </form>
                 </div>
+                <form
+                    id={saveFormId}
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        categoryForm.post(appUrl(`/admin/people-directory/categories/${category.value}/save-all`), {
+                            preserveScroll: true,
+                        });
+                    }}
+                >
+                    {categoryForm.errors.form && <p className="mb-2 text-xs text-rose-600" role="alert">{categoryForm.errors.form}</p>}
+                    <button className="icloud-btn h-9 px-4 text-xs" type="submit" disabled={categoryForm.processing}>
+                        {categoryForm.processing ? 'Saving…' : 'Save all changes'}
+                    </button>
+                </form>
             </div>
         </details>
     );
@@ -214,7 +269,7 @@ function TaxonomyManager({ categories }) {
             <div className="border-b border-slate-200/60 p-6">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Directory setup</p>
                 <h2 className="mt-1 text-xl font-bold text-[#1d1d1f]">Manage categories, groups &amp; subgroups</h2>
-                <p className="mt-1 text-xs text-slate-500">Changes here also update the Christmas Card Generator. Items with people assigned cannot be deleted.</p>
+                <p className="mt-1 text-xs text-slate-500">Changes here also update Christmas Cards 2026. Items with people assigned cannot be deleted.</p>
             </div>
             <div className="space-y-4 p-4 sm:p-6">
                 <form

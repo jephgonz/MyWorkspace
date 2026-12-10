@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -110,6 +111,117 @@ class PeopleDirectoryController extends Controller
         }
 
         return back()->with('success', 'Directory category updated.');
+    }
+
+    public function saveCategoryChanges(Request $request, string $category): RedirectResponse
+    {
+        $validated = $request->validate([
+            'label' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('helpdesk_christmas_card_categories', 'label')->ignore($category, 'value'),
+            ],
+            'groups' => ['present', 'array'],
+            'groups.*' => ['required', 'array:id,label'],
+            'groups.*.id' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('helpdesk_christmas_card_groups', 'id')->where('category_value', $category),
+            ],
+            'groups.*.label' => ['required', 'string', 'max:100'],
+            'subgroups' => ['present', 'array'],
+            'subgroups.*' => ['required', 'array:id,label'],
+            'subgroups.*.id' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('helpdesk_christmas_card_subgroups', 'id')->where('category_value', $category),
+            ],
+            'subgroups.*.label' => ['required', 'string', 'max:100'],
+        ]);
+
+        $validated['label'] = trim($validated['label']);
+        if ($validated['label'] === '') {
+            throw ValidationException::withMessages(['label' => 'Enter a category name.']);
+        }
+        if (DB::table('helpdesk_christmas_card_categories')
+            ->where('label', $validated['label'])
+            ->where('value', '!=', $category)
+            ->exists()) {
+            throw ValidationException::withMessages(['label' => 'That category name is already in use.']);
+        }
+
+        $errors = [];
+        foreach (['groups', 'subgroups'] as $kind) {
+            $seenLabels = [];
+            foreach ($validated[$kind] as $index => $item) {
+                $item['label'] = trim($item['label']);
+                $normalizedLabel = mb_strtolower($item['label']);
+                if ($item['label'] === '') {
+                    $errors["{$kind}.{$index}.label"] = 'Enter a name.';
+                } elseif (isset($seenLabels[$normalizedLabel])) {
+                    $errors["{$kind}.{$index}.label"] = 'Names must be unique within this category.';
+                } else {
+                    $seenLabels[$normalizedLabel] = true;
+                }
+                $validated[$kind][$index] = $item;
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        try {
+            DB::transaction(function () use ($validated, $category): void {
+                if (! DB::table('helpdesk_christmas_card_categories')->where('value', $category)->lockForUpdate()->exists()) {
+                    throw new \RuntimeException('That category no longer exists. Refresh and try again.');
+                }
+
+                foreach ([
+                    'groups' => 'helpdesk_christmas_card_groups',
+                    'subgroups' => 'helpdesk_christmas_card_subgroups',
+                ] as $kind => $table) {
+                    $currentIds = DB::table($table)
+                        ->where('category_value', $category)
+                        ->orderBy('id')
+                        ->pluck('id')
+                        ->map(static fn ($id): int => (int) $id)
+                        ->all();
+                    $submittedIds = array_map(static fn (array $item): int => (int) $item['id'], $validated[$kind]);
+                    sort($currentIds);
+                    sort($submittedIds);
+                    if ($currentIds !== $submittedIds) {
+                        throw new \RuntimeException('This category’s groups or subgroups changed. Refresh the page before saving.');
+                    }
+                }
+
+                DB::table('helpdesk_christmas_card_categories')
+                    ->where('value', $category)
+                    ->update(['label' => $validated['label'], 'updated_at' => now()]);
+
+                foreach ([
+                    'groups' => 'helpdesk_christmas_card_groups',
+                    'subgroups' => 'helpdesk_christmas_card_subgroups',
+                ] as $kind => $table) {
+                    foreach ($validated[$kind] as $item) {
+                        DB::table($table)
+                            ->where('category_value', $category)
+                            ->where('id', $item['id'])
+                            ->update(['label' => $item['label'], 'updated_at' => now()]);
+                    }
+                }
+            });
+        } catch (\RuntimeException $exception) {
+            return back()->withErrors(['form' => $exception->getMessage()]);
+        } catch (\Throwable $exception) {
+            Log::error('Directory category changes could not be saved.', ['exception' => $exception, 'category' => $category]);
+
+            return back()->withErrors(['form' => 'The category changes could not be saved. Please try again.']);
+        }
+
+        return back()->with('success', 'Category changes saved.');
     }
 
     public function destroyCategory(string $category): RedirectResponse

@@ -26,7 +26,7 @@ const navGroups = [
         links: [
             { key: 'id-generator', label: 'ID Generator', icon: 'id-generator', href: '/admin/tools/id-generator' },
             { key: 'monthly-allocation', label: 'Monthly CSV', icon: 'monthly-allocation', href: '/admin/tools/monthly-allocation' },
-            { key: 'christmas-card', label: 'Christmas Cards', icon: 'christmas-card', href: '/admin/tools/christmas-card' },
+            { key: 'christmas-card', label: 'Christmas Cards 2026', icon: 'christmas-card', href: '/admin/tools/christmas-card' },
         ],
     },
     {

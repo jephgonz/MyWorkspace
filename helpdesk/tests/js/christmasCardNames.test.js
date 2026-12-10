@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    appendCardEntries,
     appendCardNames,
     CARD_COUNT,
+    cardGridPosition,
     compactCardEntries,
     compactCardNames,
     createAllConsulsGroup,
@@ -12,6 +14,7 @@ import {
     createDirectorySearchEntries,
     fillBlankCardSlots,
     formatDirectoryGroupNames,
+    formatDirectoryGroupPositions,
     formatDirectoryGroupSources,
     isPriorityName,
     makeCardNames,
@@ -21,6 +24,25 @@ import {
     shuffleCardEntries,
 } from '../../resources/js/Pages/Admin/christmasCardNames.js';
 
+const existingAbbreviationRules = [
+    { categoryValue: 'barangay', groupName: null, subgroupName: 'Barangay Captain', abbreviation: 'PB.' },
+    { categoryValue: 'barangay', groupName: null, subgroupName: 'Barangay Kagawad', abbreviation: 'Kgwd.' },
+    { categoryValue: 'consuls', groupName: null, subgroupName: null, abbreviation: 'ConGen.' },
+    ...[
+        '1st District',
+        '2nd District',
+        '3rd District',
+        'IPMR',
+        'SK Federation President',
+        'Barangay Chairperson',
+    ].map((groupName) => ({
+        categoryValue: 'officials',
+        groupName,
+        subgroupName: null,
+        abbreviation: 'Coun.',
+    })),
+];
+
 test('ordinary names are filled in groups of nine', () => {
     const names = makeCardNames(Array.from({ length: 10 }, (_, index) => `Recipient ${index + 1}`));
 
@@ -28,6 +50,23 @@ test('ordinary names are filled in groups of nine', () => {
     assert.equal(names[8], 'Recipient 9');
     assert.equal(names[9], 'Recipient 10');
     assert.equal(names[10], '');
+});
+
+test('card numbering proceeds vertically down each column', () => {
+    assert.deepEqual(
+        Array.from({ length: CARD_COUNT }, (_, index) => cardGridPosition(index)),
+        [
+            { column: 0, row: 0 },
+            { column: 0, row: 1 },
+            { column: 0, row: 2 },
+            { column: 1, row: 0 },
+            { column: 1, row: 1 },
+            { column: 1, row: 2 },
+            { column: 2, row: 0 },
+            { column: 2, row: 1 },
+            { column: 2, row: 2 },
+        ],
+    );
 });
 
 test('PB. names in a sequence do not start extra pages', () => {
@@ -83,6 +122,19 @@ test('a priority directory recipient starts on the first card of a new page', ()
     assert.equal(names[CARD_COUNT + 1], 'Next recipient');
 });
 
+test('directory group page-break behavior is independent of its abbreviation', () => {
+    const current = ['Existing recipient', ...Array.from({ length: 8 }, () => '')]
+        .map((name) => ({ name, source: '' }));
+    const entries = appendCardEntries(current, [{ name: 'Captain Name', source: 'Barangays · 1-A' }], true);
+
+    assert.equal(entries[CARD_COUNT].name, 'Captain Name');
+    assert.equal(entries.length, CARD_COUNT * 2);
+
+    const noBreakEntries = appendCardEntries(current, [{ name: 'PB. Regular Name', source: 'Officials' }], false);
+    assert.equal(noBreakEntries[1].name, 'PB. Regular Name');
+    assert.equal(noBreakEntries.length, CARD_COUNT);
+});
+
 test('placing a recipient in card 2 keeps it in that card', () => {
     const firstPlacement = placeCardEntry(
         [{ name: 'Existing recipient', source: 'Manual entry' }, ...Array.from({ length: 8 }, () => ({ name: '', source: '' }))],
@@ -110,7 +162,7 @@ test('barangay card recipients get role abbreviations and captains start the pag
             { name: 'Kagawad Name', subgroup: 'Barangay Kagawad' },
             { name: 'Admin Name', subgroup: 'Barangay Admin' },
         ],
-    });
+    }, existingAbbreviationRules);
     const names = appendCardNames(Array.from({ length: CARD_COUNT }, () => ''), recipients);
 
     assert.deepEqual(recipients, ['PB. Captain Name', 'Kgwd. Kagawad Name', 'Admin Name']);
@@ -131,7 +183,7 @@ test('all barangay captains are grouped without kagawads or admins', () => {
 
     assert.equal(group.name, 'All Barangay Captains');
     assert.deepEqual(group.names, ['Captain One', 'Captain Two']);
-    assert.deepEqual(formatDirectoryGroupNames(group), ['PB. Captain One', 'PB. Captain Two']);
+    assert.deepEqual(formatDirectoryGroupNames(group, existingAbbreviationRules), ['PB. Captain One', 'PB. Captain Two']);
     assert.equal(group.fillBlankSlots, true);
 });
 
@@ -186,9 +238,10 @@ test('all deputy mayors and selected councilor groups can be imported together',
         'Deputy Mayors · Iranon Tribe',
         'Deputy Mayors · Sama Tribe',
     ]);
+    assert.deepEqual(formatDirectoryGroupPositions(deputyMayors), ['Iranon Tribe', 'Sama Tribe']);
 
     assert.equal(councilors.name, 'All Councilors');
-    assert.deepEqual(formatDirectoryGroupNames(councilors), [
+    assert.deepEqual(formatDirectoryGroupNames(councilors, existingAbbreviationRules), [
         'Coun. 1st District Person',
         'Coun. 2nd District Person',
         'Coun. 3rd District Person',
@@ -204,6 +257,41 @@ test('all deputy mayors and selected councilor groups can be imported together',
         'Officials · SK Federation President',
         'Officials · Barangay Chairperson',
     ]);
+    assert.deepEqual(formatDirectoryGroupPositions(councilors), [
+        '1st District',
+        '2nd District',
+        '3rd District',
+        'IPMR',
+        'SK Federation President',
+        'Barangay Chairperson',
+    ]);
+});
+
+test('group label rules prefix all groups in their category without changing other categories', () => {
+    const rules = [{
+        categoryValue: 'deputy_mayors',
+        groupName: null,
+        prefix: 'Deputy Mayor -',
+    }];
+    const directory = [{
+        value: 'deputy_mayors',
+        label: 'Deputy Mayors',
+        groups: [{
+            value: 'Ata',
+            label: 'Ata Tribe',
+            people: [{ id: 1, name: 'Deputy One', group_name: 'Ata', group_label: 'Ata Tribe' }],
+        }],
+    }];
+    const aggregate = createAllDeputyMayorsGroup(directory);
+
+    assert.deepEqual(formatDirectoryGroupPositions(aggregate, rules), ['Deputy Mayor - Ata Tribe']);
+    assert.deepEqual(createDirectorySearchEntries(directory, [], rules).map((entry) => entry.position), [
+        'Deputy Mayor - Ata Tribe',
+    ]);
+    assert.deepEqual(formatDirectoryGroupPositions({
+        category: 'officials',
+        people: [{ name: 'Official', group_name: '1st District', group_label: '1st District' }],
+    }, rules), ['1st District']);
 });
 
 test('all consuls are grouped with their existing name prefix and sources', () => {
@@ -225,7 +313,7 @@ test('all consuls are grouped with their existing name prefix and sources', () =
     }]);
 
     assert.equal(group.name, 'All Consuls');
-    assert.deepEqual(formatDirectoryGroupNames(group), ['ConGen. China Consul', 'ConGen. Japan Consul']);
+    assert.deepEqual(formatDirectoryGroupNames(group, existingAbbreviationRules), ['ConGen. China Consul', 'ConGen. Japan Consul']);
     assert.deepEqual(formatDirectoryGroupSources(group), [
         'Consul General · China',
         'Consul General · Japan',
@@ -274,12 +362,13 @@ test('manual name edits can search the people directory and keep the selected so
                 }],
             }],
         },
-    ]);
+    ], existingAbbreviationRules);
     const matches = searchDirectoryEntries(directoryEntries, 'Arnel');
 
     assert.equal(matches.length, 1);
     assert.equal(matches[0].name, 'PB. Arnel Policarpio');
     assert.equal(matches[0].source, 'Barangays · 1-A · Barangay Captain');
+    assert.equal(matches[0].position, '1-A');
 });
 
 test('deleting a name compacts later names in order without reapplying page breaks', () => {
@@ -348,6 +437,23 @@ test('shuffling randomizes populated cards while keeping source labels attached'
     assert.equal(entries.length, CARD_COUNT);
 });
 
+test('directory group positions stay with recipients when entries are added and removed', () => {
+    const current = [
+        { name: 'Existing Recipient', source: 'Directory', position: 'Iranon Tribe' },
+        ...Array.from({ length: 8 }, () => ({ name: '', source: '', position: '' })),
+    ];
+    const added = appendCardEntries(current, [
+        { name: 'New Recipient', source: 'Directory', position: 'Sama Tribe' },
+    ]);
+
+    assert.equal(added[0].position, 'Iranon Tribe');
+    assert.equal(added[1].position, 'Sama Tribe');
+
+    const removed = removeCardEntry(added, 0);
+    assert.equal(removed[0].name, 'New Recipient');
+    assert.equal(removed[0].position, 'Sama Tribe');
+});
+
 test('shuffling captain names does not create extra pages', () => {
     const entries = shuffleCardEntries([
         { name: 'Regular recipient', source: 'Manual entry' },
@@ -369,7 +475,7 @@ test('non-barangay directory group names are unchanged', () => {
 
 test('Consul General card recipients get the ConGen. prefix', () => {
     assert.deepEqual(
-        formatDirectoryGroupNames({ category: 'consuls', name: 'China', names: ['Consul Name'] }),
+        formatDirectoryGroupNames({ category: 'consuls', name: 'China', names: ['Consul Name'] }, existingAbbreviationRules),
         ['ConGen. Consul Name'],
     );
 });
@@ -386,7 +492,7 @@ test('specified official groups get the Coun. card prefix', () => {
 
     groups.forEach((name) => {
         assert.deepEqual(
-            formatDirectoryGroupNames({ category: 'officials', name, names: ['Official Name'] }),
+            formatDirectoryGroupNames({ category: 'officials', name, names: ['Official Name'] }, existingAbbreviationRules),
             ['Coun. Official Name'],
         );
     });
@@ -394,5 +500,21 @@ test('specified official groups get the Coun. card prefix', () => {
     assert.deepEqual(
         formatDirectoryGroupNames({ category: 'officials', name: 'Mayor', names: ['Mayor Name'] }),
         ['Mayor Name'],
+    );
+});
+
+test('more specific abbreviation rules override category-wide rules', () => {
+    const rules = [
+        { categoryValue: 'officials', groupName: null, subgroupName: null, abbreviation: 'Name.' },
+        { categoryValue: 'officials', groupName: 'Mayor', subgroupName: null, abbreviation: 'Mayor.' },
+    ];
+
+    assert.deepEqual(
+        formatDirectoryGroupNames({ category: 'officials', name: 'Mayor', names: ['Mayor Name'] }, rules),
+        ['Mayor. Mayor Name'],
+    );
+    assert.deepEqual(
+        formatDirectoryGroupNames({ category: 'officials', name: 'Vice Mayor', names: ['Vice Mayor Name'] }, rules),
+        ['Name. Vice Mayor Name'],
     );
 });
