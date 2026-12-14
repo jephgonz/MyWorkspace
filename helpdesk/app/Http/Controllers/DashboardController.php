@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
@@ -67,7 +69,74 @@ class DashboardController extends Controller
             'pendingTaskCount' => $pendingTaskCount,
             'completedThisQuarterCount' => $completedThisQuarterCount,
             'pendingTasks' => $pendingTasks,
+            'upcomingBirthdays' => $this->upcomingBirthdays(),
             'activePage' => 'overview',
         ]);
+    }
+
+    /**
+     * People whose birthday falls within the next 30 days, soonest first.
+     * Year is ignored (a birthday repeats annually), so December birthdays
+     * appear in January too.
+     */
+    private function upcomingBirthdays(): Collection
+    {
+        try {
+            if (! Schema::hasTable('helpdesk_christmas_card_recipients')
+                || ! Schema::hasColumn('helpdesk_christmas_card_recipients', 'birthday')) {
+                return collect();
+            }
+
+            $today = now()->startOfDay();
+
+            $people = DB::table('helpdesk_christmas_card_recipients')
+                ->whereNotNull('birthday')
+                ->get(['id', 'name', 'group_name', 'subgroup', 'birthday']);
+
+            return $people
+                ->map(static function (object $person) use ($today): ?array {
+                    $parts = explode('-', (string) $person->birthday);
+                    if (count($parts) < 3 || ! checkdate((int) $parts[1], (int) $parts[2], 2000)) {
+                        return null;
+                    }
+
+                    $month = (int) $parts[1];
+                    $day = (int) $parts[2];
+                    // Anchor to Jan 1 first so month/day setters cannot overflow
+                    // (e.g. asking for Feb 30 from a March 31 "today").
+                    $nextBirthday = $today->copy()->startOfYear()->month($month)->day($day);
+                    // A Feb 29 birthday celebrates on Feb 28 in non-leap years.
+                    if ((int) $nextBirthday->format('n') !== $month || (int) $nextBirthday->format('j') !== $day) {
+                        $nextBirthday = $today->copy()->startOfYear()->month($month)->endOfMonth();
+                    }
+                    if ($nextBirthday->lessThan($today)) {
+                        $nextBirthday->addYear();
+                        // Feb 29 rolled into a non-leap year lands on Mar 1;
+                        // pull it back to that year's Feb 28.
+                        if ((int) $nextBirthday->format('n') !== $month || (int) $nextBirthday->format('j') !== $day) {
+                            $nextBirthday = $nextBirthday->startOfYear()->month($month)->endOfMonth();
+                        }
+                    }
+                    $daysUntil = (int) $today->diffInDays($nextBirthday, false);
+
+                    return [
+                        'id' => (int) $person->id,
+                        'name' => $person->name,
+                        'group_name' => $person->group_name,
+                        'subgroup' => $person->subgroup,
+                        'birthday' => sprintf('%02d-%02d', $month, $day),
+                        'days_until' => $daysUntil,
+                    ];
+                })
+                ->filter(static fn (?array $person): bool => $person !== null)
+                ->filter(static fn (array $person): bool => $person['days_until'] <= 30)
+                ->sortBy([['days_until', 'asc'], ['name', 'asc']])
+                ->values()
+                ->take(8);
+        } catch (\Throwable $exception) {
+            Log::error('Upcoming birthdays could not be loaded.', ['exception' => $exception]);
+
+            return collect();
+        }
     }
 }

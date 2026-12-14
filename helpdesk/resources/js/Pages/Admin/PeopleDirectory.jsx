@@ -37,6 +37,26 @@ function SubgroupField({ subgroup, setSubgroup, subgroups, formId, disabled = fa
     );
 }
 
+const GENDER_OPTIONS = [
+    { value: 'M', label: 'Male' },
+    { value: 'F', label: 'Female' },
+];
+
+function GenderField({ gender, setGender, formId, disabled = false }) {
+    return (
+        <select
+            className="icloud-select h-8 w-full text-sm"
+            form={formId}
+            value={gender}
+            onChange={(event) => setGender(event.target.value)}
+            disabled={disabled}
+        >
+            <option value="">—</option>
+            {GENDER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+    );
+}
+
 function mergeTaxonomyItems(draftItems, savedItems) {
     const draftsById = new Map(draftItems.map((item) => [item.id, item]));
 
@@ -312,6 +332,8 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
         group_name: person.group_name,
         subgroup: person.subgroup || '',
         name: person.name,
+        birthday: person.birthday || '',
+        gender: person.gender || '',
     });
     const formId = `directory-person-${person.id}`;
     const currentCategory = categories.find((category) => category.value === form.data.category);
@@ -399,6 +421,25 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
                         <span className="text-sm text-slate-400">—</span>
                     )}
                 </td>
+                <td className="px-4 py-2">
+                    <input
+                        type="date"
+                        form={formId}
+                        className="icloud-input h-8 text-sm"
+                        value={form.data.birthday}
+                        onChange={(event) => saveEntry({ ...form.data, birthday: event.target.value })}
+                        aria-label={`Birthday for ${person.name}`}
+                        disabled={form.processing}
+                    />
+                </td>
+                <td className="px-4 py-2">
+                    <GenderField
+                        gender={form.data.gender}
+                        setGender={(gender) => saveEntry({ ...form.data, gender })}
+                        formId={formId}
+                        disabled={form.processing}
+                    />
+                </td>
                 <td className="px-4 py-2 text-right">
                     <form
                         id={formId}
@@ -426,7 +467,7 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
             </tr>
             {Object.keys(form.errors).length > 0 && (
                 <tr>
-                    <td className="px-4 pb-2 text-xs text-rose-600" colSpan={6} role="alert">
+                    <td className="px-4 pb-2 text-xs text-rose-600" colSpan={8} role="alert">
                         {Object.values(form.errors).join(' ')}
                     </td>
                 </tr>
@@ -441,6 +482,8 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
         group_name: '',
         subgroup: '',
         name: '',
+        birthday: '',
+        gender: '',
     });
     const [showForm, setShowForm] = useState(false);
     const [categoryFilter, setCategoryFilter] = useState('all');
@@ -521,10 +564,12 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                 { header: 'Category', key: 'category', width: 24 },
                 { header: 'Group', key: 'group', width: 30 },
                 { header: 'Subgroup', key: 'subgroup', width: 24 },
+                { header: 'Birthday', key: 'birthday', width: 14 },
+                { header: 'Gender', key: 'gender', width: 10 },
             ];
             worksheet.addRows(selectedExportRows);
             worksheet.getRow(1).font = { bold: true };
-            worksheet.autoFilter = 'A1:D1';
+            worksheet.autoFilter = 'A1:F1';
             worksheet.views = [{ state: 'frozen', ySplit: 1 }];
 
             const buffer = await workbook.xlsx.writeBuffer();
@@ -609,12 +654,12 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                     <Collapse open={showForm}>
                         <div className="bg-slate-50/50 p-6">
                             <form
-                                className={`people-directory-add-form grid min-w-0 grid-cols-1 items-end gap-4 ${selectedCategory?.subgroups.length ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}
+                                className={`people-directory-add-form grid min-w-0 grid-cols-1 items-end gap-4 ${selectedCategory?.subgroups.length ? 'xl:grid-cols-7' : 'xl:grid-cols-6'}`}
                                 onSubmit={(event) => {
                                     event.preventDefault();
                                     form.post(appUrl('/admin/people-directory'), {
                                         preserveScroll: true,
-                                        onSuccess: () => form.setData('name', ''),
+                                        onSuccess: () => form.setData({ ...form.data, name: '', birthday: '', gender: '' }),
                                     });
                                 }}
                             >
@@ -653,6 +698,28 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                                 <label className="flex min-w-0 flex-col gap-1.5">
                                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Name</span>
                                     <input className="icloud-input h-10" value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} maxLength={200} placeholder="Person’s full name" required />
+                                </label>
+                                <label className="flex min-w-0 flex-col gap-1.5">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Birthday</span>
+                                    <input
+                                        type="date"
+                                        className="icloud-input h-10"
+                                        value={form.data.birthday}
+                                        onChange={(event) => form.setData('birthday', event.target.value)}
+                                        aria-label="Birthday (optional)"
+                                    />
+                                </label>
+                                <label className="flex min-w-0 flex-col gap-1.5">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Gender</span>
+                                    <select
+                                        className="icloud-select h-10"
+                                        value={form.data.gender}
+                                        onChange={(event) => form.setData('gender', event.target.value)}
+                                        aria-label="Gender (optional)"
+                                    >
+                                        <option value="">—</option>
+                                        {GENDER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                                    </select>
                                 </label>
                                 <button className="icloud-btn h-10 w-full min-w-0 whitespace-nowrap px-3 text-xs" type="submit" disabled={form.processing || !selectedCategory?.groups.length}>Add to directory</button>
                                 {Object.keys(form.errors).length > 0 && (
@@ -744,14 +811,16 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                         </div>
                     ) : (
                         <div className="people-directory-table overflow-x-auto">
-                            <table className="w-full min-w-[1100px] table-fixed text-left border-collapse">
+                            <table className="w-full min-w-[1400px] table-fixed text-left border-collapse">
                                 <colgroup>
-                                    <col className="w-[5%]" />
-                                    <col className="w-[30%]" />
-                                    <col className="w-[15%]" />
-                                    <col className="w-[17%]" />
-                                    <col className="w-[17%]" />
-                                    <col className="w-[16%]" />
+                                    <col className="w-[4%]" />
+                                    <col className="w-[22%]" />
+                                    <col className="w-[11%]" />
+                                    <col className="w-[14%]" />
+                                    <col className="w-[14%]" />
+                                    <col className="w-[13%]" />
+                                    <col className="w-[12%]" />
+                                    <col className="w-[10%]" />
                                 </colgroup>
                                 <thead>
                                     <tr className="bg-slate-50/50">
@@ -773,13 +842,15 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                                         <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Category</th>
                                         <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Group</th>
                                         <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Subgroup</th>
+                                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Birthday</th>
+                                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Gender</th>
                                         <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest text-right">Actions</th>
                                     </tr>
                                 </thead>
                                 {visibleCategories.map((category) => (
                                     <tbody key={category.value} className="divide-y divide-slate-200/40">
                                         <tr className="bg-slate-50/50">
-                                            <th className="px-4 py-2 text-xs font-bold text-slate-600 uppercase tracking-wider" colSpan={6} scope="rowgroup">
+                                            <th className="px-4 py-2 text-xs font-bold text-slate-600 uppercase tracking-wider" colSpan={8} scope="rowgroup">
                                                 {category.label}
                                             </th>
                                         </tr>
@@ -800,7 +871,7 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                                                             aria-label={`Select all ${group.label} people for Excel export`}
                                                         />
                                                     </td>
-                                                    <th className="px-4 py-2 text-xs font-semibold text-slate-500" colSpan={5} scope="row">
+                                                    <th className="px-4 py-2 text-xs font-semibold text-slate-500" colSpan={7} scope="row">
                                                         {group.label} · {group.people.length}
                                                     </th>
                                                 </tr>

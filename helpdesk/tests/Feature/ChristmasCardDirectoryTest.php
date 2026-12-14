@@ -30,6 +30,8 @@ class ChristmasCardDirectoryTest extends TestCase
             $table->string('group_name', 100);
             $table->string('subgroup', 100)->nullable();
             $table->string('name', 200);
+            $table->date('birthday')->nullable();
+            $table->string('gender', 10)->nullable();
             $table->timestamps();
             $table->unique(['category', 'group_name', 'name']);
         });

@@ -21,7 +21,7 @@ class PeopleDirectoryController extends Controller
             ->orderBy('category')
             ->orderBy('group_name')
             ->orderBy('name')
-            ->get(['id', 'category', 'group_name', 'subgroup', 'name']);
+            ->get(['id', 'category', 'group_name', 'subgroup', 'name', 'birthday', 'gender']);
         $categoryRecords = DB::table('helpdesk_christmas_card_categories')->orderBy('sort_order')->get();
         $groupRecords = DB::table('helpdesk_christmas_card_groups')->orderBy('sort_order')->get();
         $subgroupRecords = DB::table('helpdesk_christmas_card_subgroups')->orderBy('sort_order')->get();
@@ -445,6 +445,8 @@ class PeopleDirectoryController extends Controller
                 'group_name' => $this->groupName($validated),
                 'subgroup' => $validated['subgroup'] ?? null,
                 'name' => trim($validated['name']),
+                'birthday' => $validated['birthday'] ?? null,
+                'gender' => $validated['gender'] ?? null,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -469,6 +471,8 @@ class PeopleDirectoryController extends Controller
                     'group_name' => $this->groupName($validated),
                     'subgroup' => $validated['subgroup'] ?? null,
                     'name' => trim($validated['name']),
+                    'birthday' => $validated['birthday'] ?? null,
+                    'gender' => $validated['gender'] ?? null,
                     'updated_at' => now(),
                 ]);
             if ($updated === 0 && ! DB::table('helpdesk_christmas_card_recipients')->where('id', $person)->exists()) {
@@ -532,6 +536,8 @@ class PeopleDirectoryController extends Controller
                 Rule::in($subgroupNames),
             ],
             'name' => ['required', 'string', 'max:200', $uniqueName],
+            'birthday' => ['nullable', 'date', 'before_or_equal:today'],
+            'gender' => ['nullable', 'string', Rule::in(['M', 'F'])],
         ];
     }
 

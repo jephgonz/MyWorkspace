@@ -118,12 +118,29 @@ function formatDueDate(value) {
     });
 }
 
+function formatBirthday(value) {
+    if (!value) return '';
+    const [month, day] = String(value).slice(0, 10).split('-').map(Number);
+    if (!month || !day) return String(value);
+    return new Date(2000, month - 1, day).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+    });
+}
+
+function birthdayCountdown(daysUntil) {
+    if (daysUntil === 0) return 'Today';
+    if (daysUntil === 1) return 'Tomorrow';
+    return `in ${daysUntil} days`;
+}
+
 export default function Dashboard({
     accountCounts = { total: 0, active: 0, administrators: 0 },
     openTaskCount = 0,
     pendingTaskCount = 0,
     completedThisQuarterCount = 0,
     pendingTasks = [],
+    upcomingBirthdays = [],
 }) {
     return (
         <DashboardLayout title="Dashboard" activePage="overview">
@@ -267,6 +284,47 @@ export default function Dashboard({
                                     >
                                         Open
                                     </Link>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Section: Upcoming Birthdays */}
+                {upcomingBirthdays && upcomingBirthdays.length > 0 && (
+                    <div className="icloud-card p-6">
+                        <div className="flex items-center justify-between pb-4 border-b border-slate-200/60">
+                            <div className="flex items-center gap-3">
+                                <span className="text-pink-500">
+                                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                                        <circle cx="12" cy="7" r="4" />
+                                    </svg>
+                                </span>
+                                <h2 className="text-base font-bold text-[#1d1d1f]">Upcoming Birthdays</h2>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-50 text-pink-600 border border-pink-200">
+                                    Next 30 days
+                                </span>
+                            </div>
+                            <Link href={appUrl('/admin/people-directory')} className="text-xs font-bold text-blue-600 hover:text-blue-700 transition-colors">
+                                Open directory →
+                            </Link>
+                        </div>
+
+                        <div className="mt-2 divide-y divide-slate-200/40">
+                            {upcomingBirthdays.map((person) => (
+                                <div key={person.id} className="py-4 flex items-center justify-between gap-4">
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-semibold text-[#1d1d1f] truncate">{person.name}</p>
+                                        <p className="text-xs text-slate-500 mt-0.5 truncate">
+                                            {person.subgroup || person.group_name} · {formatBirthday(person.birthday)}
+                                        </p>
+                                    </div>
+                                    <span
+                                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap ${person.days_until <= 3 ? 'bg-pink-50 text-pink-600 border-pink-200' : 'bg-slate-100 text-slate-700 border-slate-200'}`}
+                                    >
+                                        {birthdayCountdown(person.days_until)}
+                                    </span>
                                 </div>
                             ))}
                         </div>
