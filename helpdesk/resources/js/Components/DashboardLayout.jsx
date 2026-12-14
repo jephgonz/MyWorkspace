@@ -106,6 +106,17 @@ function NavIcon({ name, active }) {
     }
 }
 
+function WorkspaceMark({ className = 'h-9 w-9' }) {
+    return (
+        <span className={`flex ${className} flex-shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600`}>
+            <svg viewBox="0 0 32 32" fill="none" className="h-5 w-5" aria-hidden="true">
+                <rect x="2" y="2" width="28" height="28" rx="6" stroke="currentColor" strokeWidth="2" />
+                <path d="M8 16h16M16 8v16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+        </span>
+    );
+}
+
 export default function DashboardLayout({ title, activePage = 'overview', children }) {
     const { auth, errors, flash } = usePage().props;
     const user = auth?.user;
@@ -179,11 +190,14 @@ export default function DashboardLayout({ title, activePage = 'overview', childr
                     </div>
 
                     {/* Page Context & Title - MyWorkspace branding */}
-                    <div className="flex flex-col min-w-0 hidden lg:block">
-                        <span className="text-[10px] font-bold text-slate-500 tracking-widest uppercase">Admin console</span>
-                        <h2 className="text-sm font-bold text-black tracking-tight leading-tight truncate">
-                            MyWorkspace
-                        </h2>
+                    <div className="hidden min-w-0 items-center gap-3 lg:flex">
+                        <WorkspaceMark />
+                        <div className="flex min-w-0 flex-col">
+                            <span className="text-[10px] font-bold text-blue-600 tracking-widest uppercase">Admin console</span>
+                            <h2 className="text-sm font-bold text-[#1d1d1f] tracking-tight leading-tight truncate">
+                                MyWorkspace
+                            </h2>
+                        </div>
                     </div>
 
                     {/* Page Title Only */}
@@ -295,14 +309,12 @@ export default function DashboardLayout({ title, activePage = 'overview', childr
                 <aside className={`
                     fixed lg:fixed top-16 bottom-0 left-0 z-30
                     w-64 bg-[#f5f5f7]/95 lg:bg-[#f5f5f7]/90 backdrop-blur-2xl
-                    border-r border-slate-200/60 flex flex-col justify-between
+                    border-r border-slate-200/60 flex flex-col
                     transition-transform duration-350 cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease
                     ${mobileNavOpen ? 'translate-x-0 opacity-100' : '-translate-x-full lg:translate-x-0 opacity-0 lg:opacity-100'}
                 `}>
-                    <div className="p-5 pb-3 border-b border-slate-200/60" />
-
                     {/* Navigation Links by Category */}
-                    <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-6 scrollbar-thin scrollbar-thumb-black/5">
+                    <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6 scrollbar-thin scrollbar-thumb-black/5">
                         {navGroups.map((group) => (
                             <div key={group.key} className="space-y-1">
                                 <div className="px-3 pb-1 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
@@ -317,7 +329,7 @@ export default function DashboardLayout({ title, activePage = 'overview', childr
                                             className={`
                                                 group flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all duration-150
                                                 ${active
-                                                    ? 'bg-white text-blue-600 shadow-sm border border-slate-200/60'
+                                                    ? 'bg-white text-blue-700 shadow-sm border border-blue-100 ring-1 ring-blue-500/5'
                                                     : 'text-slate-600 hover:text-black hover:bg-slate-100/60'
                                                 }
                                             `}
@@ -335,22 +347,6 @@ export default function DashboardLayout({ title, activePage = 'overview', childr
                         ))}
                     </nav>
 
-                    {/* Bottom Status Footer */}
-                    <div className="p-3.5 border-t border-slate-200/60 bg-slate-50/50">
-                        <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white border border-slate-200/60 shadow-sm">
-                            <span className="relative flex h-2 w-2 flex-shrink-0">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                            </span>
-                            <div className="flex flex-col min-w-0">
-                                <span className="text-xs font-semibold text-slate-900 leading-tight">Workspace Online</span>
-                                <span className="text-[10px] text-slate-500 leading-tight">Administrator Access</span>
-                            </div>
-                        </div>
-                        <div className="mt-2.5 text-center text-[10px] text-slate-500">
-                            © {new Date().getFullYear()} MyWorkspace
-                        </div>
-                    </div>
                 </aside>
 
                 {/* Mobile backdrop */}

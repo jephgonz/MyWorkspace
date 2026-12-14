@@ -39,8 +39,13 @@ export function createAllBarangayCaptainsGroup(directory) {
     if (!category) return null;
 
     const people = category.groups
-        .flatMap((group) => group.people || [])
-        .filter((person) => person.subgroup === 'Barangay Captain');
+        .flatMap((group) => (group.people || [])
+            .filter((person) => person.subgroup === 'Barangay Captain')
+            .map((person) => ({
+                ...person,
+                group_name: person.group_name || group.value || group.name,
+                group_label: person.group_label || group.label || group.name,
+            })));
     if (people.length === 0) return null;
 
     return {
@@ -52,6 +57,52 @@ export function createAllBarangayCaptainsGroup(directory) {
         people,
         names: people.map((person) => person.name),
     };
+}
+
+export function createAllBarangayStaffGroup(directory) {
+    const category = directory.find((item) => item.value === 'barangay');
+    if (!category) return null;
+
+    const people = category.groups
+        .filter((group) => group.availableForCards !== false)
+        .flatMap((group) => (group.people || [])
+            .filter((person) => person.subgroup !== 'Barangay Captain')
+            .map((person) => ({
+                ...person,
+                group_name: person.group_name || group.value || group.name,
+                group_label: person.group_label || group.label || group.name,
+            })));
+    if (people.length === 0) return null;
+
+    return {
+        id: 'barangay::all-staff',
+        category: 'barangay',
+        categoryLabel: category.label,
+        name: 'All Barangay Staff (Except Captains)',
+        label: 'All Barangay Staff (Except Captains)',
+        aggregate: true,
+        people,
+        names: people.map((person) => person.name),
+    };
+}
+
+export function createBarangayPositionEntries(group) {
+    if (group.category !== 'barangay') return [];
+
+    const barangayName = group.value || group.label || group.name;
+    const barangays = group.people?.length
+        ? [...new Set(group.people.map((person) => (
+            person.group_name || person.group_label || barangayName
+        )).filter(Boolean))]
+        : [barangayName].filter(Boolean);
+    const positions = ['CHAIRMAN', 'TREASURER', 'SECRETARY'];
+
+    return barangays.flatMap((barangay) => positions.map((position) => ({
+        name: '',
+        source: [group.categoryLabel, barangay].filter(Boolean).join(' · '),
+        position,
+        positionOnly: true,
+    })));
 }
 
 function createAggregateDirectoryGroup(directory, categoryValue, groupNames, name) {
@@ -207,6 +258,7 @@ function normalizeCardEntry(entry) {
         name: entry.name,
         source: entry.source || '',
         ...(Object.prototype.hasOwnProperty.call(entry, 'position') ? { position: entry.position || '' } : {}),
+        ...(entry.positionOnly ? { positionOnly: true } : {}),
     };
 }
 
@@ -230,7 +282,7 @@ export function makeCardEntries(entries) {
 
 export function appendCardEntries(current, recipients, startsNewPage = isPriorityName(recipients[0]?.name)) {
     const lastNamedIndex = current.reduce(
-        (lastIndex, entry, index) => entry.name.trim() ? index : lastIndex,
+        (lastIndex, entry, index) => entry.name.trim() || entry.positionOnly ? index : lastIndex,
         -1,
     );
     const next = current.slice(0, lastNamedIndex + 1);
@@ -254,7 +306,7 @@ export function fillBlankCardEntries(current, recipients) {
     let targetIndex = 0;
 
     recipients.forEach((entry) => {
-        while (targetIndex < next.length && next[targetIndex].name.trim()) {
+        while (targetIndex < next.length && (next[targetIndex].name.trim() || next[targetIndex].positionOnly)) {
             targetIndex += 1;
         }
         next[targetIndex] = normalizeCardEntry(entry);
@@ -273,7 +325,7 @@ export function placeCardEntry(current, index, entry) {
 
 export function compactCardEntries(entries) {
     const names = entries
-        .filter((entry) => entry.name.trim())
+        .filter((entry) => entry.name.trim() || entry.positionOnly)
         .map((entry) => ({ ...entry }));
     const pageLength = Math.max(CARD_COUNT, Math.ceil(names.length / CARD_COUNT) * CARD_COUNT);
 
@@ -282,7 +334,7 @@ export function compactCardEntries(entries) {
 
 export function shuffleCardEntries(entries, random = Math.random) {
     const shuffled = entries
-        .filter((entry) => entry.name.trim())
+        .filter((entry) => entry.name.trim() || entry.positionOnly)
         .map((entry) => ({ ...entry }));
 
     for (let index = shuffled.length - 1; index > 0; index -= 1) {

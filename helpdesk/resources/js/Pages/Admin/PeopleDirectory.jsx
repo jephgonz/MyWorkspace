@@ -3,6 +3,7 @@ import { useForm } from '@inertiajs/react';
 import DashboardLayout from '../../Components/DashboardLayout';
 import Collapse from '../../Components/Collapse.jsx';
 import { appUrl } from '../../url';
+import { createPeopleDirectoryExportRows } from './peopleDirectoryExport.js';
 
 function GroupField({ groupName, setGroupName, groups, formId, disabled = false }) {
     return (
@@ -305,7 +306,7 @@ function TaxonomyManager({ categories }) {
     );
 }
 
-function DirectoryEntry({ person, categories, categoryOptions }) {
+function DirectoryEntry({ person, categories, categoryOptions, selectedForExport, onSelectionChange }) {
     const form = useForm({
         category: person.category,
         group_name: person.group_name,
@@ -335,6 +336,14 @@ function DirectoryEntry({ person, categories, categoryOptions }) {
     return (
         <>
             <tr className="hover:bg-slate-50/80 transition-colors group">
+                <td className="px-3 py-2 text-center">
+                    <input
+                        type="checkbox"
+                        checked={selectedForExport}
+                        onChange={(event) => onSelectionChange([person.id], event.target.checked)}
+                        aria-label={`Select ${person.name} for Excel export`}
+                    />
+                </td>
                 <td className="px-4 py-2">
                     <input
                         form={formId}
@@ -417,7 +426,7 @@ function DirectoryEntry({ person, categories, categoryOptions }) {
             </tr>
             {Object.keys(form.errors).length > 0 && (
                 <tr>
-                    <td className="px-4 pb-2 text-xs text-rose-600" colSpan={5} role="alert">
+                    <td className="px-4 pb-2 text-xs text-rose-600" colSpan={6} role="alert">
                         {Object.values(form.errors).join(' ')}
                     </td>
                 </tr>
@@ -437,6 +446,9 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
     const [categoryFilter, setCategoryFilter] = useState('all');
     const [groupFilter, setGroupFilter] = useState('all');
     const [nameFilter, setNameFilter] = useState('');
+    const [selectedPeopleIds, setSelectedPeopleIds] = useState(() => new Set());
+    const [isExporting, setIsExporting] = useState(false);
+    const [exportError, setExportError] = useState('');
     const totalPeople = categories.reduce(
         (total, category) => total + category.groups.reduce((count, group) => count + group.people.length, 0),
         0,
@@ -480,7 +492,61 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
         (total, category) => total + category.groups.reduce((count, group) => count + group.people.length, 0),
         0,
     );
+    const visiblePeopleIds = visibleCategories.flatMap((category) => category.groups.flatMap(
+        (group) => group.people.map((person) => person.id),
+    ));
+    const selectedExportRows = createPeopleDirectoryExportRows(categories, selectedPeopleIds);
     const selectedCategory = categories.find((category) => category.value === form.data.category);
+
+    const updatePeopleSelection = (personIds, selected) => {
+        setSelectedPeopleIds((current) => {
+            const next = new Set(current);
+            personIds.forEach((personId) => {
+                if (selected) next.add(personId);
+                else next.delete(personId);
+            });
+            return next;
+        });
+    };
+
+    const exportSelectedPeople = async () => {
+        setExportError('');
+        setIsExporting(true);
+        try {
+            const { default: ExcelJS } = await import('exceljs');
+            const workbook = new ExcelJS.Workbook();
+            const worksheet = workbook.addWorksheet('People');
+            worksheet.columns = [
+                { header: 'Name', key: 'name', width: 35 },
+                { header: 'Category', key: 'category', width: 24 },
+                { header: 'Group', key: 'group', width: 30 },
+                { header: 'Subgroup', key: 'subgroup', width: 24 },
+            ];
+            worksheet.addRows(selectedExportRows);
+            worksheet.getRow(1).font = { bold: true };
+            worksheet.autoFilter = 'A1:D1';
+            worksheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+            const buffer = await workbook.xlsx.writeBuffer();
+            const blob = new Blob([buffer], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
+            const downloadUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = `people-directory-${new Date().toISOString().slice(0, 10)}.xlsx`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
+        } catch (reason) {
+            setExportError(reason instanceof Error
+                ? `Could not create the Excel file: ${reason.message}`
+                : 'Could not create the Excel file.');
+        } finally {
+            setIsExporting(false);
+        }
+    };
 
     useEffect(() => {
         if (categories.length === 0) return;
@@ -638,6 +704,38 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                             <input className="icloud-input h-9 text-sm" type="search" value={nameFilter} onChange={(event) => setNameFilter(event.target.value)} placeholder="Search names" />
                         </label>
                     </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/60 px-4 py-3">
+                        <p className="text-xs text-slate-600" aria-live="polite">
+                            {selectedExportRows.length} {selectedExportRows.length === 1 ? 'person' : 'people'} selected for Excel
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                className="icloud-btn-secondary h-9 px-3 text-xs"
+                                type="button"
+                                onClick={() => updatePeopleSelection(visiblePeopleIds, true)}
+                                disabled={visiblePeopleIds.length === 0}
+                            >
+                                Select visible
+                            </button>
+                            <button
+                                className="icloud-btn-secondary h-9 px-3 text-xs"
+                                type="button"
+                                onClick={() => updatePeopleSelection([...selectedPeopleIds], false)}
+                                disabled={selectedPeopleIds.size === 0}
+                            >
+                                Clear selection
+                            </button>
+                            <button
+                                className="icloud-btn h-9 px-4 text-xs"
+                                type="button"
+                                onClick={exportSelectedPeople}
+                                disabled={isExporting || selectedExportRows.length === 0}
+                            >
+                                {isExporting ? 'Preparing Excel…' : 'Download selected as Excel'}
+                            </button>
+                        </div>
+                        {exportError && <p className="w-full text-xs text-rose-600" role="alert">{exportError}</p>}
+                    </div>
                     {totalPeople === 0 ? (
                         <p className="p-5 text-sm text-slate-500">No people have been added yet.</p>
                     ) : visiblePeopleCount === 0 ? (
@@ -648,14 +746,29 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                         <div className="people-directory-table overflow-x-auto">
                             <table className="w-full min-w-[1100px] table-fixed text-left border-collapse">
                                 <colgroup>
-                                    <col className="w-[32%]" />
-                                    <col className="w-[16%]" />
-                                    <col className="w-[18%]" />
-                                    <col className="w-[18%]" />
+                                    <col className="w-[5%]" />
+                                    <col className="w-[30%]" />
+                                    <col className="w-[15%]" />
+                                    <col className="w-[17%]" />
+                                    <col className="w-[17%]" />
                                     <col className="w-[16%]" />
                                 </colgroup>
                                 <thead>
                                     <tr className="bg-slate-50/50">
+                                        <th className="px-3 py-3 text-center" scope="col">
+                                            <input
+                                                type="checkbox"
+                                                checked={visiblePeopleIds.length > 0 && visiblePeopleIds.every((personId) => selectedPeopleIds.has(personId))}
+                                                ref={(input) => {
+                                                    if (input) {
+                                                        const selectedVisibleCount = visiblePeopleIds.filter((personId) => selectedPeopleIds.has(personId)).length;
+                                                        input.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < visiblePeopleIds.length;
+                                                    }
+                                                }}
+                                                onChange={(event) => updatePeopleSelection(visiblePeopleIds, event.target.checked)}
+                                                aria-label="Select all visible people for Excel export"
+                                            />
+                                        </th>
                                         <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Name</th>
                                         <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Category</th>
                                         <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Group</th>
@@ -666,25 +779,39 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                                 {visibleCategories.map((category) => (
                                     <tbody key={category.value} className="divide-y divide-slate-200/40">
                                         <tr className="bg-slate-50/50">
-                                            <th className="px-4 py-2 text-xs font-bold text-slate-600 uppercase tracking-wider" colSpan={5} scope="rowgroup">
+                                            <th className="px-4 py-2 text-xs font-bold text-slate-600 uppercase tracking-wider" colSpan={6} scope="rowgroup">
                                                 {category.label}
                                             </th>
                                         </tr>
                                         {category.groups.map((group) => (
                                             <React.Fragment key={group.id || `${category.value}-${group.value || group.name}`}>
-                                                {category.value === 'barangay' && (
-                                                    <tr className="bg-white">
-                                                        <th className="px-4 py-2 text-xs font-semibold text-slate-500" colSpan={5} scope="row">
-                                                            {group.label} · {group.people.length}
-                                                        </th>
-                                                    </tr>
-                                                )}
+                                                <tr className="bg-white">
+                                                    <td className="px-3 py-2 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={group.people.length > 0 && group.people.every((person) => selectedPeopleIds.has(person.id))}
+                                                            ref={(input) => {
+                                                                if (input) {
+                                                                    const selectedGroupCount = group.people.filter((person) => selectedPeopleIds.has(person.id)).length;
+                                                                    input.indeterminate = selectedGroupCount > 0 && selectedGroupCount < group.people.length;
+                                                                }
+                                                            }}
+                                                            onChange={(event) => updatePeopleSelection(group.people.map((person) => person.id), event.target.checked)}
+                                                            aria-label={`Select all ${group.label} people for Excel export`}
+                                                        />
+                                                    </td>
+                                                    <th className="px-4 py-2 text-xs font-semibold text-slate-500" colSpan={5} scope="row">
+                                                        {group.label} · {group.people.length}
+                                                    </th>
+                                                </tr>
                                                 {group.people.map((person) => (
                                                     <DirectoryEntry
                                                         key={person.id}
                                                         person={person}
                                                         categories={categories}
                                                         categoryOptions={categoryOptions}
+                                                        selectedForExport={selectedPeopleIds.has(person.id)}
+                                                        onSelectionChange={updatePeopleSelection}
                                                     />
                                                 ))}
                                             </React.Fragment>

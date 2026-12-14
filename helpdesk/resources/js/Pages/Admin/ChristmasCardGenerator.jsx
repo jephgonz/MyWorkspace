@@ -9,6 +9,8 @@ import {
     cardGridPosition,
     compactCardEntries,
     createAllBarangayCaptainsGroup,
+    createAllBarangayStaffGroup,
+    createBarangayPositionEntries,
     createAllConsulsGroup,
     createAllCouncilorsGroup,
     createAllDeputyMayorsGroup,
@@ -76,7 +78,7 @@ function excelSourceLabel(fileName, sheetName, columnName) {
     return ['Excel', fileName, sheetName, columnName].filter(Boolean).join(' · ');
 }
 
-function CardSheet({ names, positions = [], showPositions = false, onNameChange, onNameBlur, recipientInputs, pageIndex = 0, template, className = '' }) {
+function CardSheet({ names, positions = [], positionOnlyCards = [], showPositions = false, onNameChange, onNameBlur, recipientInputs, pageIndex = 0, template, className = '' }) {
     const { left, top, width, height } = template.cardBounds;
 
     return (
@@ -85,10 +87,14 @@ function CardSheet({ names, positions = [], showPositions = false, onNameChange,
             {names.map((name, index) => {
                 const { column, row } = cardGridPosition(index);
                 const position = positions[index] || '';
-                const showPosition = showPositions && position.trim().length > 0;
+                const hasName = name.trim().length > 0;
+                const displayName = positionOnlyCards[index] && !hasName ? position : name;
+                const showPosition = positionOnlyCards[index]
+                    ? hasName && position.trim().length > 0
+                    : showPositions && position.trim().length > 0;
                 return (
                     <React.Fragment key={index}>
-                        {!name.trim() && (
+                        {!displayName.trim() && (
                             <div
                                 className="christmas-card-whiteout"
                                 style={{
@@ -108,7 +114,10 @@ function CardSheet({ names, positions = [], showPositions = false, onNameChange,
                                 top: `${(showPosition ? 6.5 : 7.35) + row * 30.15}%`,
                             }}
                             aria-label={`Recipient name on card ${index + 1}`}
-                            value={name}
+                            value={displayName}
+                            onFocus={(event) => {
+                                if (positionOnlyCards[index] && !hasName) event.target.select();
+                            }}
                             onChange={(event) => onNameChange(index, event.target.value)}
                             onBlur={() => onNameBlur(index)}
                             maxLength={70}
@@ -437,7 +446,9 @@ export default function ChristmasCardGenerator({ directory = [], abbreviationRul
     const names = useMemo(() => entries.map((entry) => entry.name), [entries]);
     const sources = useMemo(() => entries.map((entry) => entry.source), [entries]);
     const positions = useMemo(() => entries.map((entry) => entry.position || ''), [entries]);
+    const positionOnlyCards = useMemo(() => entries.map((entry) => entry.positionOnly === true), [entries]);
     const [showPositions, setShowPositions] = useState(false);
+    const [includeSkPositions, setIncludeSkPositions] = useState(false);
     const [isExcelImportOpen, setIsExcelImportOpen] = useState(false);
     const [pageTemplates, setPageTemplates] = useState({});
     const [sheets, setSheets] = useState([]);
@@ -519,6 +530,7 @@ export default function ChristmasCardGenerator({ directory = [], abbreviationRul
             })));
         const specialGroups = [
             createAllBarangayCaptainsGroup(directory),
+            createAllBarangayStaffGroup(directory),
             createAllDeputyMayorsGroup(directory),
             createAllCouncilorsGroup(directory),
             createAllConsulsGroup(directory),
@@ -653,14 +665,23 @@ export default function ChristmasCardGenerator({ directory = [], abbreviationRul
                 source: recipientSources[index] || '',
                 position: recipientPositions[index] || '',
             }));
+            const barangayPositions = includeSkPositions ? createBarangayPositionEntries(group) : [];
             if (group.fillBlankSlots) {
-                setEntries((current) => fillBlankCardEntries(current, recipients));
+                setEntries((current) => appendCardEntries(
+                    fillBlankCardEntries(current, recipients),
+                    barangayPositions,
+                    false,
+                ));
                 return;
             }
 
             const startsNewPage = group.category === 'barangay'
                 && group.people?.[0]?.subgroup === 'Barangay Captain';
-            setEntries((current) => appendCardEntries(current, recipients, startsNewPage));
+            setEntries((current) => appendCardEntries(
+                current,
+                [...recipients, ...barangayPositions],
+                startsNewPage,
+            ));
         }
     };
     const selectDirectoryEntry = (index, entry) => {
@@ -820,7 +841,17 @@ export default function ChristmasCardGenerator({ directory = [], abbreviationRul
                                 </p>
                             )}
                             {directoryGroups.length > 0 && (
-                                <p className="mt-2 text-xs text-slate-500">Existing card names are kept. Select another group to add more recipients.</p>
+                                <div className="mt-3 space-y-2">
+                                    <label className="flex items-center gap-2 text-xs text-slate-600">
+                                        <input
+                                            type="checkbox"
+                                            checked={includeSkPositions}
+                                            onChange={(event) => setIncludeSkPositions(event.target.checked)}
+                                        />
+                                        Add SK Chairperson, Treasurer, and Secretary cards for each barangay
+                                    </label>
+                                    <p className="text-xs text-slate-500">Existing card names are kept. Select another group to add more recipients.</p>
+                                </div>
                             )}
                             <AbbreviationManager categories={directory} rules={abbreviationRules} />
                             <GroupLabelRuleManager categories={directory} rules={groupLabelRules} />
@@ -870,12 +901,12 @@ export default function ChristmasCardGenerator({ directory = [], abbreviationRul
                                         <span className="truncate text-right text-[10px] text-slate-500" title={sources[nameIndex] || 'Manual entry'}>
                                             {sources[nameIndex] || 'Manual entry'}
                                         </span>
-                                        {name.trim() && (
+                                        {(name.trim() || positions[nameIndex]?.trim()) && (
                                             <button
                                                 type="button"
                                                 className="shrink-0 text-[10px] font-semibold text-rose-600 hover:text-rose-700"
-                                                aria-label={`Remove card ${cardIndex + 1} name and shift remaining names`}
-                                                title="Remove this name and shift remaining names forward"
+                                                aria-label={`Remove card ${cardIndex + 1} and shift remaining cards`}
+                                                title="Remove this card and shift remaining cards forward"
                                                 data-remove-card-index={nameIndex}
                                                 onMouseDown={(event) => event.preventDefault()}
                                                 onClick={() => removeCardName(nameIndex)}
@@ -888,9 +919,12 @@ export default function ChristmasCardGenerator({ directory = [], abbreviationRul
                                 <input
                                     id={`christmas-card-name-${nameIndex}`}
                                     className="icloud-input h-10"
-                                    value={name}
+                                    value={positionOnlyCards[nameIndex] && !name.trim() ? positions[nameIndex] : name}
                                     onChange={(event) => updateName(nameIndex, event.target.value)}
-                                    onFocus={() => setActiveDirectorySearchIndex(nameIndex)}
+                                    onFocus={(event) => {
+                                        if (positionOnlyCards[nameIndex] && !name.trim()) event.target.select();
+                                        setActiveDirectorySearchIndex(nameIndex);
+                                    }}
                                     onBlur={(event) => {
                                         if (event.relatedTarget?.dataset?.removeCardIndex !== String(nameIndex)) {
                                             handleNameBlur(nameIndex);
@@ -898,11 +932,14 @@ export default function ChristmasCardGenerator({ directory = [], abbreviationRul
                                         setActiveDirectorySearchIndex((current) => current === nameIndex ? null : current);
                                     }}
                                     maxLength={70}
-                                    placeholder="Type or search directory"
+                                    placeholder={positionOnlyCards[nameIndex] ? 'No name needed; position-only card' : 'Type or search directory'}
                                     autoComplete="off"
                                     aria-autocomplete="list"
                                     aria-controls={`christmas-directory-search-${nameIndex}`}
                                 />
+                                {positionOnlyCards[nameIndex] && (
+                                    <p className="text-[10px] text-slate-500">Leave the name blank. The position title prints on the card by itself.</p>
+                                )}
                                 {activeDirectorySearchIndex === nameIndex && name.trim() && (
                                     <div
                                         id={`christmas-directory-search-${nameIndex}`}
@@ -970,6 +1007,7 @@ export default function ChristmasCardGenerator({ directory = [], abbreviationRul
                             <CardSheet
                                 names={names.slice(pageIndex * CARD_COUNT, (pageIndex + 1) * CARD_COUNT)}
                                 positions={positions.slice(pageIndex * CARD_COUNT, (pageIndex + 1) * CARD_COUNT)}
+                                positionOnlyCards={positionOnlyCards.slice(pageIndex * CARD_COUNT, (pageIndex + 1) * CARD_COUNT)}
                                 showPositions={showPositions}
                                 onNameChange={(cardIndex, value) => updateName((pageIndex * CARD_COUNT) + cardIndex, value)}
                                 recipientInputs={recipientInputs}
@@ -991,6 +1029,7 @@ export default function ChristmasCardGenerator({ directory = [], abbreviationRul
                         key={pageIndex}
                         names={names.slice(pageIndex * CARD_COUNT, (pageIndex + 1) * CARD_COUNT)}
                         positions={positions.slice(pageIndex * CARD_COUNT, (pageIndex + 1) * CARD_COUNT)}
+                        positionOnlyCards={positionOnlyCards.slice(pageIndex * CARD_COUNT, (pageIndex + 1) * CARD_COUNT)}
                         showPositions={showPositions}
                         onNameChange={(cardIndex, value) => updateName((pageIndex * CARD_COUNT) + cardIndex, value)}
                         onNameBlur={(cardIndex) => handleNameBlur((pageIndex * CARD_COUNT) + cardIndex)}

@@ -11,7 +11,10 @@ import {
     createAllCouncilorsGroup,
     createAllDeputyMayorsGroup,
     createAllBarangayCaptainsGroup,
+    createAllBarangayStaffGroup,
+    createBarangayPositionEntries,
     createDirectorySearchEntries,
+    fillBlankCardEntries,
     fillBlankCardSlots,
     formatDirectoryGroupNames,
     formatDirectoryGroupPositions,
@@ -185,6 +188,59 @@ test('all barangay captains are grouped without kagawads or admins', () => {
     assert.deepEqual(group.names, ['Captain One', 'Captain Two']);
     assert.deepEqual(formatDirectoryGroupNames(group, existingAbbreviationRules), ['PB. Captain One', 'PB. Captain Two']);
     assert.equal(group.fillBlankSlots, true);
+});
+
+test('all barangay staff includes kagawads and admins but excludes captains', () => {
+    const group = createAllBarangayStaffGroup([
+        {
+            value: 'barangay',
+            label: 'Barangays',
+            groups: [
+                {
+                    name: '1-A',
+                    people: [
+                        { name: 'Captain One', subgroup: 'Barangay Captain' },
+                        { name: 'Kagawad One', subgroup: 'Barangay Kagawad' },
+                    ],
+                },
+                {
+                    name: '2-A',
+                    people: [
+                        { name: 'Captain Two', subgroup: 'Barangay Captain' },
+                        { name: 'Admin Two', subgroup: 'Barangay Admin' },
+                    ],
+                },
+            ],
+        },
+    ]);
+
+    assert.equal(group.name, 'All Barangay Staff (Except Captains)');
+    assert.deepEqual(group.names, ['Kagawad One', 'Admin Two']);
+    assert.deepEqual(formatDirectoryGroupNames(group, existingAbbreviationRules), ['Kgwd. Kagawad One', 'Admin Two']);
+});
+
+test('SK position cards are added once for each barangay in the selected group', () => {
+    const group = createAllBarangayCaptainsGroup([
+        {
+            value: 'barangay',
+            label: 'Barangays',
+            groups: [
+                { name: '1-A', people: [{ name: 'Captain One', subgroup: 'Barangay Captain' }] },
+                { name: '2-A', people: [{ name: 'Captain Two', subgroup: 'Barangay Captain' }] },
+            ],
+        },
+    ]);
+    const positions = createBarangayPositionEntries(group);
+
+    assert.deepEqual(positions.map(({ source, position }) => [source, position]), [
+        ['Barangays · 1-A', 'CHAIRMAN'],
+        ['Barangays · 1-A', 'TREASURER'],
+        ['Barangays · 1-A', 'SECRETARY'],
+        ['Barangays · 2-A', 'CHAIRMAN'],
+        ['Barangays · 2-A', 'TREASURER'],
+        ['Barangays · 2-A', 'SECRETARY'],
+    ]);
+    assert.ok(positions.every((entry) => entry.name === '' && entry.positionOnly));
 });
 
 test('all deputy mayors and selected councilor groups can be imported together', () => {
@@ -389,6 +445,23 @@ test('compacting card entries keeps source labels attached to their names', () =
         { name: 'First Recipient', source: 'Excel · recipients.xlsx' },
         { name: 'PB. Captain', source: 'Barangays · 1-A · Barangay Captain' },
     ]);
+});
+
+test('position-only cards remain in place when appending, filling, and compacting entries', () => {
+    const roleCard = { name: '', source: 'Barangays · 1-A', position: 'CHAIRMAN', positionOnly: true };
+    const appended = appendCardEntries(
+        [{ name: 'Existing recipient', source: '' }, ...Array.from({ length: CARD_COUNT - 1 }, () => ({ name: '', source: '' }))],
+        [roleCard],
+        false,
+    );
+    const filled = fillBlankCardEntries(appended, [{ name: 'Next recipient', source: '' }]);
+    const compacted = compactCardEntries(appended);
+
+    assert.equal(appended[1].position, 'CHAIRMAN');
+    assert.equal(appended[1].positionOnly, true);
+    assert.equal(filled[1].position, 'CHAIRMAN');
+    assert.equal(filled[2].name, 'Next recipient');
+    assert.equal(compacted[1].position, 'CHAIRMAN');
 });
 
 test('removing a card entry compacts following names and keeps their sources', () => {

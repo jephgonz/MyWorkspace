@@ -15,8 +15,9 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [AuthController::class, 'show'])->name('home');
-Route::redirect('/login', '/')->name('login');
+Route::get('/', fn () => inertia('Landing/LandingPage'))->name('home');
+Route::redirect('/login', '/admin/login')->name('login');
+Route::get('/landing', fn () => inertia('Landing/LandingPage'))->name('landing');
 Route::get('/admin/login', [AuthController::class, 'show'])->name('admin.login');
 Route::post('/admin/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('admin.login.submit');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');

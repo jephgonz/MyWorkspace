@@ -11,17 +11,19 @@ use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    public function test_root_and_admin_login_render_the_sign_in_page(): void
+    public function test_root_and_landing_render_the_landing_page_and_admin_login_renders_sign_in(): void
     {
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('Auth/Login'));
+            ->component('Landing/LandingPage'));
+        $this->get('/landing')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Landing/LandingPage'));
         $this->get('/admin/login')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('Auth/Login'));
     }
 
     public function test_login_url_redirects_to_the_sign_in_page(): void
     {
-        $this->get('/login')->assertRedirect('/');
+        $this->get('/login')->assertRedirect('/admin/login');
     }
 
     public function test_ticketing_and_notice_routes_are_removed(): void
