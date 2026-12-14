@@ -89,6 +89,48 @@ class DatabaseWorkbenchTest extends TestCase
                 ->where('rows.0.name', 'First row'));
     }
 
+    public function test_table_browser_pages_beyond_the_first_hundred_rows(): void
+    {
+        $rows = [];
+        for ($id = 2; $id <= 150; $id++) {
+            $rows[] = ['id' => $id, 'name' => 'Row '.$id];
+        }
+        DB::table('database_workbench_items')->insert($rows);
+
+        $this->withSession(['user' => ['id' => 1, 'name' => 'Admin One', 'role' => 'admin']])
+            ->get('/admin/database/table?table=database_workbench_items')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/DatabaseTable')
+                ->where('pagination.page', 1)
+                ->where('pagination.total', 150)
+                ->where('pagination.totalPages', 2)
+                ->where('pagination.from', 1)
+                ->where('pagination.to', 100)
+                ->has('rows', 100)
+                ->where('rows.0.name', 'First row'));
+
+        $this->withSession(['user' => ['id' => 1, 'name' => 'Admin One', 'role' => 'admin']])
+            ->get('/admin/database/table?table=database_workbench_items&page=2')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/DatabaseTable')
+                ->where('pagination.page', 2)
+                ->where('pagination.from', 101)
+                ->where('pagination.to', 150)
+                ->has('rows', 50)
+                ->where('rows.0.id', 101)
+                ->where('rows.49.name', 'Row 150'));
+
+        $this->withSession(['user' => ['id' => 1, 'name' => 'Admin One', 'role' => 'admin']])
+            ->get('/admin/database/table?table=database_workbench_items&page=99')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/DatabaseTable')
+                ->where('pagination.page', 2)
+                ->has('rows', 50));
+    }
+
     public function test_local_backup_clones_to_aiven_and_restore_clones_back_to_local(): void
     {
         $this->prepareSyncDatabases();

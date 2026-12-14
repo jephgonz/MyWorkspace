@@ -303,11 +303,16 @@ class DatabaseController extends Controller
             array_column($visible, 'name'),
             $meta['primary_keys']
         )));
+        $perPage = 100;
+        $total = (int) DB::selectOne('SELECT COUNT(*) AS aggregate FROM '.$this->quote($table))->aggregate;
+        $totalPages = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, (int) $request->query('page', '1')), $totalPages);
+        $offset = ($page - 1) * $perPage;
         $rows = DB::select(
             'SELECT '.implode(', ', array_map($this->quote(...), $selectColumns)).
             ' FROM '.$this->quote($table).
             ($meta['primary_keys'] ? ' ORDER BY '.implode(', ', array_map($this->quote(...), $meta['primary_keys'])) : '').
-            ' LIMIT 100'
+            sprintf(' LIMIT %d OFFSET %d', $perPage, $offset)
         );
         $rows = array_map(static fn (object $row): array => (array) $row, $rows);
 
@@ -318,6 +323,14 @@ class DatabaseController extends Controller
             'keys' => array_map(fn (array $row): string => $this->encodeKey($row, $meta['primary_keys']), $rows),
             'editable' => $meta['primary_keys'] !== [],
             'canCreate' => $meta['primary_keys'] !== [] && $table !== 'helpdesk_users',
+            'pagination' => [
+                'page' => $page,
+                'perPage' => $perPage,
+                'total' => $total,
+                'totalPages' => $totalPages,
+                'from' => $total === 0 ? 0 : $offset + 1,
+                'to' => min($total, $offset + count($rows)),
+            ],
             'activePage' => 'database',
         ]);
     }
@@ -394,7 +407,7 @@ class DatabaseController extends Controller
                 }
                 if ($table === 'helpdesk_users') {
                     $this->updateHelpdeskUser($request, $key, $values);
-                    return redirect()->route('admin.database.table', ['table' => $table])->with('success', 'Account row saved.');
+                    return redirect()->route('admin.database.table', ['table' => $table, 'page' => (int) $request->input('page', 1)])->with('success', 'Account row saved.');
                 }
                 DB::table($table)->where($key)->update($values);
             }
@@ -405,7 +418,7 @@ class DatabaseController extends Controller
             return back()->withErrors(['form' => 'The row could not be saved. Check required values and database constraints.'])->withInput();
         }
 
-        return redirect()->route('admin.database.table', ['table' => $table])->with('success', 'Row saved.');
+        return redirect()->route('admin.database.table', ['table' => $table, 'page' => (int) $request->input('page', 1)])->with('success', 'Row saved.');
     }
 
     public function deleteRecord(Request $request): RedirectResponse
@@ -422,7 +435,9 @@ class DatabaseController extends Controller
             return back()->withErrors(['form' => 'The row could not be deleted. Check related records and database constraints.']);
         }
 
-        return back()->with('success', 'Row deleted.');
+        $page = max(1, (int) $request->input('page', 1));
+
+        return redirect()->route('admin.database.table', ['table' => $table, 'page' => $page])->with('success', 'Row deleted.');
     }
 
     public function export()

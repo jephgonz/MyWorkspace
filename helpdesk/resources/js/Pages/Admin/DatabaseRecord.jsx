@@ -10,7 +10,7 @@ function inputType(column) {
     return 'text';
 }
 
-export default function DatabaseRecord({ table, mode, fields = [], record = {}, key: keyToken }) {
+export default function DatabaseRecord({ table, mode, fields = [], record = {}, key: keyToken, page = 1 }) {
     const initial = Object.fromEntries(fields.map((field) => {
         let value = record[field.name] ?? '';
         if (value && /datetime|timestamp/.test(field.type)) {
@@ -18,7 +18,7 @@ export default function DatabaseRecord({ table, mode, fields = [], record = {}, 
         }
         return [field.name, value];
     }));
-    const form = useForm({ table, mode, key: keyToken, values: initial });
+    const form = useForm({ table, mode, key: keyToken, page, values: initial });
 
     return (
         <DashboardLayout title={mode === 'create' ? 'Add database row' : 'Edit database row'} activePage="database">
@@ -61,7 +61,7 @@ export default function DatabaseRecord({ table, mode, fields = [], record = {}, 
 
                         <div className="flex flex-col sm:flex-row items-center gap-3 pt-4 border-t border-slate-200/60">
                             <button className="icloud-btn w-full shadow-md" type="submit" disabled={form.processing}>{form.processing ? 'Saving…' : 'Save row'}</button>
-                            <Link className="icloud-btn-secondary w-full" href={`${appUrl('/admin/database/table')}?table=${encodeURIComponent(table)}`}>Cancel</Link>
+                            <Link className="icloud-btn-secondary w-full" href={`${appUrl('/admin/database/table')}?table=${encodeURIComponent(table)}&page=${encodeURIComponent(page)}`}>Cancel</Link>
                         </div>
                     </form>
                 </section>
