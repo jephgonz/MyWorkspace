@@ -489,6 +489,8 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
     const [categoryFilter, setCategoryFilter] = useState('all');
     const [groupFilter, setGroupFilter] = useState('all');
     const [nameFilter, setNameFilter] = useState('');
+    const [perPage, setPerPage] = useState(100);
+    const [page, setPage] = useState(1);
     const [selectedPeopleIds, setSelectedPeopleIds] = useState(() => new Set());
     const [isExporting, setIsExporting] = useState(false);
     const [exportError, setExportError] = useState('');
@@ -531,13 +533,42 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
             }))
             .filter((category) => category.groups.length > 0);
     }, [categories, categoryFilter, activeGroupFilter, nameFilter]);
+
+    useEffect(() => {
+        setPage(1);
+    }, [categoryFilter, activeGroupFilter, nameFilter, perPage]);
+
     const visiblePeopleCount = visibleCategories.reduce(
         (total, category) => total + category.groups.reduce((count, group) => count + group.people.length, 0),
         0,
     );
-    const visiblePeopleIds = visibleCategories.flatMap((category) => category.groups.flatMap(
-        (group) => group.people.map((person) => person.id),
-    ));
+    const flatVisiblePeople = useMemo(
+        () => visibleCategories.flatMap((category) => category.groups.flatMap((group) => group.people)),
+        [visibleCategories],
+    );
+    const effectivePerPage = perPage === 0 ? Math.max(flatVisiblePeople.length, 1) : perPage;
+    const totalPageCount = Math.max(1, Math.ceil(flatVisiblePeople.length / effectivePerPage));
+    const currentPage = Math.min(Math.max(1, page), totalPageCount);
+    const pagedPeople = useMemo(
+        () => flatVisiblePeople.slice((currentPage - 1) * effectivePerPage, currentPage * effectivePerPage),
+        [flatVisiblePeople, currentPage, effectivePerPage],
+    );
+    const pagedPeopleIds = useMemo(() => new Set(pagedPeople.map((person) => person.id)), [pagedPeople]);
+    const visiblePeopleIds = pagedPeople.map((person) => person.id);
+    const pagedCategories = useMemo(
+        () => visibleCategories
+            .map((category) => ({
+                ...category,
+                groups: category.groups
+                    .map((group) => ({
+                        ...group,
+                        pagePeople: group.people.filter((person) => pagedPeopleIds.has(person.id)),
+                    }))
+                    .filter((group) => group.pagePeople.length > 0),
+            }))
+            .filter((category) => category.groups.length > 0),
+        [visibleCategories, pagedPeopleIds],
+    );
     const selectedExportRows = createPeopleDirectoryExportRows(categories, selectedPeopleIds);
     const selectedCategory = categories.find((category) => category.value === form.data.category);
 
@@ -770,6 +801,17 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Find a person</span>
                             <input className="icloud-input h-9 text-sm" type="search" value={nameFilter} onChange={(event) => setNameFilter(event.target.value)} placeholder="Search names" />
                         </label>
+                        <label className="flex min-w-0 flex-col gap-1.5">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Show per page</span>
+                            <select
+                                className="icloud-select h-9 text-sm"
+                                value={perPage}
+                                onChange={(event) => setPerPage(Number(event.target.value))}
+                            >
+                                {[25, 50, 100, 200, 500].map((option) => <option key={option} value={option}>{option}</option>)}
+                                <option value={0}>All</option>
+                            </select>
+                        </label>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/60 px-4 py-3">
                         <p className="text-xs text-slate-600" aria-live="polite">
@@ -847,7 +889,7 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                                         <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest text-right">Actions</th>
                                     </tr>
                                 </thead>
-                                {visibleCategories.map((category) => (
+                                {pagedCategories.map((category) => (
                                     <tbody key={category.value} className="divide-y divide-slate-200/40">
                                         <tr className="bg-slate-50/50">
                                             <th className="px-4 py-2 text-xs font-bold text-slate-600 uppercase tracking-wider" colSpan={8} scope="rowgroup">
@@ -860,22 +902,23 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                                                     <td className="px-3 py-2 text-center">
                                                         <input
                                                             type="checkbox"
-                                                            checked={group.people.length > 0 && group.people.every((person) => selectedPeopleIds.has(person.id))}
+                                                            checked={group.pagePeople.every((person) => selectedPeopleIds.has(person.id))}
                                                             ref={(input) => {
                                                                 if (input) {
-                                                                    const selectedGroupCount = group.people.filter((person) => selectedPeopleIds.has(person.id)).length;
-                                                                    input.indeterminate = selectedGroupCount > 0 && selectedGroupCount < group.people.length;
+                                                                    const selectedGroupCount = group.pagePeople.filter((person) => selectedPeopleIds.has(person.id)).length;
+                                                                    input.indeterminate = selectedGroupCount > 0 && selectedGroupCount < group.pagePeople.length;
                                                                 }
                                                             }}
-                                                            onChange={(event) => updatePeopleSelection(group.people.map((person) => person.id), event.target.checked)}
-                                                            aria-label={`Select all ${group.label} people for Excel export`}
+                                                            onChange={(event) => updatePeopleSelection(group.pagePeople.map((person) => person.id), event.target.checked)}
+                                                            aria-label={`Select all ${group.label} people on this page for Excel export`}
                                                         />
                                                     </td>
                                                     <th className="px-4 py-2 text-xs font-semibold text-slate-500" colSpan={7} scope="row">
-                                                        {group.label} · {group.people.length}
+                                                        {group.label} · {group.pagePeople.length}
+                                                        {group.people.length !== group.pagePeople.length && <span className="font-normal text-slate-400"> of {group.people.length}</span>}
                                                     </th>
                                                 </tr>
-                                                {group.people.map((person) => (
+                                                {group.pagePeople.map((person) => (
                                                     <DirectoryEntry
                                                         key={person.id}
                                                         person={person}
@@ -890,6 +933,31 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                                     </tbody>
                                 ))}
                             </table>
+                        </div>
+                    )}
+                    {totalPageCount > 1 && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/60 px-4 py-3">
+                            <p className="text-xs text-slate-500" aria-live="polite">
+                                Page {currentPage} of {totalPageCount} · showing {pagedPeople.length} of {visiblePeopleCount} people
+                            </p>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    className="icloud-btn-secondary h-9 px-3 text-xs"
+                                    type="button"
+                                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                                    disabled={currentPage <= 1}
+                                >
+                                    ← Previous
+                                </button>
+                                <button
+                                    className="icloud-btn-secondary h-9 px-3 text-xs"
+                                    type="button"
+                                    onClick={() => setPage((current) => Math.min(totalPageCount, current + 1))}
+                                    disabled={currentPage >= totalPageCount}
+                                >
+                                    Next →
+                                </button>
+                            </div>
                         </div>
                     )}
                 </section>
