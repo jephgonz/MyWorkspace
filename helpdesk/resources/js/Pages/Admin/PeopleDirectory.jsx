@@ -326,7 +326,7 @@ function TaxonomyManager({ categories }) {
     );
 }
 
-function DirectoryEntry({ person, categories, categoryOptions, selectedForExport, onSelectionChange }) {
+function DirectoryEntry({ person, categories, categoryOptions, selectedForExport, onSelectionChange, editingLocked = false }) {
     const form = useForm({
         category: person.category,
         group_name: person.group_name,
@@ -338,7 +338,17 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
     const formId = `directory-person-${person.id}`;
     const currentCategory = categories.find((category) => category.value === form.data.category);
 
+    useEffect(() => {
+        if (!editingLocked && form.errors.form) {
+            form.clearErrors('form');
+        }
+    }, [editingLocked]);
+
     const updateCategory = (category) => {
+        if (editingLocked) {
+            form.setError('form', 'Clear the Excel selection before making changes.');
+            return;
+        }
         form.setData({
             ...form.data,
             category,
@@ -347,6 +357,10 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
         });
     };
     const saveEntry = (data) => {
+        if (editingLocked) {
+            form.setError('form', 'Clear the Excel selection before saving changes.');
+            return;
+        }
         form.setData(data);
         form.transform(() => data);
         form.post(appUrl(`/admin/people-directory/${person.id}`), {
@@ -374,6 +388,7 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
                         onChange={(event) => form.setData('name', event.target.value)}
                         maxLength={200}
                         required
+                        readOnly={editingLocked}
                         aria-label={`Name for ${person.name}`}
                     />
                 </td>
@@ -384,6 +399,7 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
                         value={form.data.category}
                         onChange={(event) => updateCategory(event.target.value)}
                         aria-label={`Category for ${person.name}`}
+                        disabled={editingLocked}
                     >
                         {categoryOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                     </select>
@@ -396,7 +412,7 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
                                 setGroupName={(group_name) => saveEntry({ ...form.data, group_name })}
                                 groups={currentCategory.groups}
                                 formId={formId}
-                                disabled={form.processing}
+                                disabled={form.processing || editingLocked}
                             />
                         ) : (
                             <span className="text-sm text-slate-600">{currentCategory?.label || form.data.category}</span>
@@ -415,7 +431,7 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
                             setSubgroup={(subgroup) => saveEntry({ ...form.data, subgroup })}
                             subgroups={currentCategory.subgroups}
                             formId={formId}
-                            disabled={form.processing}
+                            disabled={form.processing || editingLocked}
                         />
                     ) : (
                         <span className="text-sm text-slate-400">—</span>
@@ -429,7 +445,7 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
                         value={form.data.birthday}
                         onChange={(event) => saveEntry({ ...form.data, birthday: event.target.value })}
                         aria-label={`Birthday for ${person.name}`}
-                        disabled={form.processing}
+                        disabled={form.processing || editingLocked}
                     />
                 </td>
                 <td className="px-4 py-2">
@@ -437,7 +453,7 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
                         gender={form.data.gender}
                         setGender={(gender) => saveEntry({ ...form.data, gender })}
                         formId={formId}
-                        disabled={form.processing}
+                        disabled={form.processing || editingLocked}
                     />
                 </td>
                 <td className="px-4 py-2 text-right">
@@ -446,14 +462,18 @@ function DirectoryEntry({ person, categories, categoryOptions, selectedForExport
                         className="inline-flex items-center justify-end gap-3"
                         onSubmit={(event) => {
                             event.preventDefault();
+                            if (editingLocked) {
+                                form.setError('form', 'Clear the Excel selection before saving changes.');
+                                return;
+                            }
                             saveEntry(form.data);
                         }}
                     >
-                        <button className="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors uppercase tracking-widest" type="submit" disabled={form.processing}>Save</button>
+                        <button className="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors uppercase tracking-widest" type="submit" disabled={form.processing || editingLocked}>Save</button>
                         <button
                             className="text-[11px] font-bold text-rose-600 hover:text-rose-800 transition-colors uppercase tracking-widest disabled:opacity-50"
                             type="button"
-                            disabled={form.processing}
+                            disabled={form.processing || editingLocked}
                             onClick={() => {
                                 if (window.confirm(`Remove ${person.name} from the directory?`)) {
                                     form.post(appUrl(`/admin/people-directory/${person.id}/delete`), { preserveScroll: true });
@@ -816,6 +836,7 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/60 px-4 py-3">
                         <p className="text-xs text-slate-600" aria-live="polite">
                             {selectedExportRows.length} {selectedExportRows.length === 1 ? 'person' : 'people'} selected for Excel
+                            {selectedExportRows.length > 0 && <span className="ml-2 font-semibold text-amber-600">· editing locked while people are selected</span>}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
                             <button
@@ -926,6 +947,7 @@ export default function PeopleDirectory({ categories = [], categoryOptions = [] 
                                                         categoryOptions={categoryOptions}
                                                         selectedForExport={selectedPeopleIds.has(person.id)}
                                                         onSelectionChange={updatePeopleSelection}
+                                                        editingLocked={selectedPeopleIds.size > 0}
                                                     />
                                                 ))}
                                             </React.Fragment>
