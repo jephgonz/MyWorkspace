@@ -327,7 +327,7 @@ function NotePanel({ note }) {
 export default function TaskTracker({ tasks = [], note = '' }) {
     const currentDate = useMemo(() => new Date(), []);
     const currentWeekStart = useMemo(() => startOfWeek(currentDate), [currentDate]);
-    const [statusFilter, setStatusFilter] = useState('todo');
+    const [statusFilter, setStatusFilter] = useState('all');
     const [periodFilter, setPeriodFilter] = useState('week');
     const [selectedWeek, setSelectedWeek] = useState(() => dateKey(currentWeekStart));
     const [selectedMonth, setSelectedMonth] = useState(() => dateKey(currentDate).slice(0, 7));
@@ -574,7 +574,7 @@ export default function TaskTracker({ tasks = [], note = '' }) {
                                         : 'border-slate-200/80 bg-white text-slate-600 hover:text-black'
                                 }`}
                                 type="button"
-                                onClick={() => { setStatusFilter('all'); setPeriodFilter('all'); }}
+                                onClick={() => setStatusFilter('all')}
                             >
                                 All
                             </button>
