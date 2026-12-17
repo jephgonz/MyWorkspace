@@ -41,7 +41,9 @@ MyWorkspace is a Laravel 12 and Inertia.js administration workspace for internal
 - Save category, group, and subgroup labels together
 - Supports populated barangay, consuls, officials, deputy mayor, district, and other configurable directory categories
 - Directory data is shared with the Christmas card generator
-- **Export selected people to Excel (.xlsx) with Name, Category, Group, and Subgroup columns**
+- **Export selected people to Excel (.xlsx) with Name, Category, Group, Subgroup, Birthday, and Gender columns**
+- Browse and filter recipients by category and group
+- View and update birthday and gender information for each person
 
 ### Christmas Card Generator
 
